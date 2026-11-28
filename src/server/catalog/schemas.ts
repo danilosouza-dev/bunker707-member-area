@@ -280,7 +280,9 @@ export const setProductHeroVideoOptionsSchema = z.object({
 
 export const publishProductSchema = z.object({
   expectedUpdatedAt: expectedUpdatedAtSchema,
-  id: catalogIdSchema
+  id: catalogIdSchema,
+  /** Publicar sem aulas, com um aviso (Em breve, Em gravação ou texto proprio): vira a liberação "sem data". */
+  notice: contentNoticeSchema.optional()
 });
 
 /** Rascunho ou Arquivado (Publicar tem acao propria, com checklist). */

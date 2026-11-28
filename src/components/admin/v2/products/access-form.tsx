@@ -287,7 +287,7 @@ export function ProductAccessForm({ access }: { access: ProductAccess }) {
           value={draft.release}
         />
         <p className="text-[13px] leading-5 text-[var(--text-secondary)]">
-          Vale para o produto inteiro. Cada módulo e cada aula pode ter regra própria na aba Conteúdo. Com “Sem data”, o produto pode ser publicado sem aulas.
+          Vale para o produto inteiro. Cada módulo e cada aula pode ter regra própria na aba Conteúdo. Com “Em breve / Em gravação”, o produto pode ser publicado sem aulas.
         </p>
       </fieldset>
 

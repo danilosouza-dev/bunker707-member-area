@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DEFAULT_CONTENT_NOTICE, type ContentNotice } from "@/lib/content-notice";
 import { cn } from "@/lib/utils";
 import { deleteProduct } from "@/server/catalog/product-actions";
 import type { PublishChecklist, PublishChecklistItem } from "@/server/catalog/model";
+import { ContentNoticeField } from "../content-notice-field";
 import { ErrorBanner } from "../error-banner";
 import { AdminField, adminInputClass, fieldDescribedBy } from "../form";
 import { ProductDialog } from "./dialog-frame";
@@ -43,34 +45,57 @@ function fixHrefFor(productId: string, item: PublishChecklistItem) {
 }
 
 type PublishDialogProps = {
+  /** Quem cuida de Acesso e venda pode publicar sem aulas, com um aviso (docs/17 §1.6.5a). */
+  canPublishWithNotice: boolean;
   onOpenChange: (open: boolean) => void;
-  onPublish: () => void;
+  /** Com `notice`, publica sem aulas: o aviso vira a liberação do produto. */
+  onPublish: (notice?: ContentNotice) => void;
   onReload: () => void;
   productId: string;
   productTitle: string;
   state: PublishDialogState;
 };
 
-export function PublishDialog({ onOpenChange, onPublish, onReload, productId, productTitle, state }: PublishDialogProps) {
+export function PublishDialog({
+  canPublishWithNotice,
+  onOpenChange,
+  onPublish,
+  onReload,
+  productId,
+  productTitle,
+  state
+}: PublishDialogProps) {
+  const [notice, setNotice] = useState<ContentNotice>(DEFAULT_CONTENT_NOTICE);
   const open = state.phase !== "closed";
   const publishing = state.phase === "publishing";
   const checklist = state.phase === "ready" || state.phase === "publishing" ? state.checklist : null;
-  const hasBlocker = checklist?.items.some((item) => item.state === "blocker") ?? false;
+  const blockers = checklist?.items.filter((item) => item.state === "blocker") ?? [];
+  const hasBlocker = blockers.length > 0;
+  // So falta aula: da para publicar o produto fechado, com "Em breve", "Em gravação" ou um texto proprio.
+  const offerNotice = canPublishWithNotice && blockers.length === 1 && blockers[0]?.id === "lessons";
+  const noticeMissingText = notice.kind === "custom" && !notice.text.trim();
 
   return (
     <ProductDialog
       description={
-        hasBlocker
-          ? "Resolva os itens em vermelho. Os avisos não impedem a publicação."
-          : "Depois de publicar, quem pode ver encontra o produto na área do aluno."
+        offerNotice
+          ? "Ainda sem aulas? Publique o produto fechado, com um aviso para o aluno."
+          : hasBlocker
+            ? "Resolva os itens em vermelho. Os avisos não impedem a publicação."
+            : "Depois de publicar, quem pode ver encontra o produto na área do aluno."
       }
       footer={
         <>
           <Button className="px-4" disabled={publishing} onClick={() => onOpenChange(false)} type="button" variant="ghost">
             Cancelar
           </Button>
-          <Button className="px-4" disabled={publishing || state.phase === "loading"} onClick={onPublish} type="button">
-            {publishing ? "Publicando…" : "Publicar agora"}
+          <Button
+            className="px-4"
+            disabled={publishing || state.phase === "loading" || (offerNotice && noticeMissingText)}
+            onClick={() => onPublish(offerNotice ? notice : undefined)}
+            type="button"
+          >
+            {publishing ? "Publicando…" : offerNotice ? "Publicar com este aviso" : "Publicar agora"}
           </Button>
         </>
       }
@@ -130,6 +155,16 @@ export function PublishDialog({ onOpenChange, onPublish, onReload, productId, pr
               );
             })}
           </ul>
+          {offerNotice ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-subtle)] p-3">
+              <p className="text-sm leading-5 font-medium text-[var(--text-primary)]">Publicar sem aulas</p>
+              <p className="text-[13px] leading-5 text-[var(--text-secondary)]">
+                O aluno vê o card do produto com o aviso e não consegue abrir. Quando as aulas estiverem prontas, troque
+                a liberação em Acesso e venda.
+              </p>
+              <ContentNoticeField disabled={publishing} id="publicar-aviso" onChange={setNotice} value={notice} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </ProductDialog>

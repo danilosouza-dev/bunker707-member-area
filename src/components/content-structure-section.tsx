@@ -46,7 +46,8 @@ type InternalPosterCardProps = {
   meta?: string;
   progress?: number;
   /** Selo de liberacao no canto do card ("Liberação em 08/01", "Em breve"...); so quando a liberacao fecha o card. */
-  releaseLabel?: { clockDependent?: boolean; text: string };
+  /** `plain`: liberação "sem data" (Em breve, Em gravação...): capa colorida e so o selo, sem cadeado. */
+  releaseLabel?: { clockDependent?: boolean; plain?: boolean; text: string };
   showAction?: boolean;
   showProgress?: boolean;
   title: string;
@@ -54,7 +55,9 @@ type InternalPosterCardProps = {
 
 /** O selo do card a partir do aviso de liberacao (so quando ele fecha o card). */
 function releaseLabelOf(notice: ReleaseRuleNotice | null | undefined) {
-  return notice?.isLocked ? { clockDependent: notice.isClockDependent, text: notice.shortLabel } : undefined;
+  return notice?.isLocked
+    ? { clockDependent: notice.isClockDependent, plain: notice.kind === "no_date", text: notice.shortLabel }
+    : undefined;
 }
 
 function ProgressBar({ value }: { value: number }) {
@@ -85,7 +88,8 @@ function InternalPosterCard({
 }: InternalPosterCardProps) {
   const router = useNavigationFeedbackRouter();
   const logoImage = usePlatformLogoImage();
-  const imageStateClass = isLocked
+  const showLockLook = isLocked && !releaseLabel?.plain;
+  const imageStateClass = showLockLook
     ? "grayscale saturate-0 contrast-110 brightness-75 group-hover:grayscale-0 group-hover:saturate-100 group-hover:contrast-100 group-hover:brightness-100"
     : "";
   const lockedAccessibilityDetail =
@@ -120,7 +124,7 @@ function InternalPosterCard({
             className={`home-cover-card-image absolute inset-0 bg-cover bg-center ${imageStateClass}`}
             style={{ backgroundImage: cssImageUrl(image) }}
           />
-          {isLocked ? (
+          {showLockLook ? (
             <div className="absolute right-2.5 top-2.5 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/10 backdrop-blur-[2px] sm:right-3 sm:top-3 sm:h-9 sm:w-9 md:h-10 md:w-10 lg:right-4 lg:top-4 lg:h-11 lg:w-11">
               <Lock className="h-3.5 w-3.5 stroke-[3] sm:h-4 sm:w-4 md:h-[1.1rem] md:w-[1.1rem] lg:h-5 lg:w-5" aria-hidden="true" />
               <span className="sr-only">{lockedTitle ?? "Conteudo bloqueado"}</span>

@@ -30,6 +30,7 @@ import {
   idPrefixForProduct,
   kindForFormat,
   makeCatalogId,
+  publishNoticeRule,
   releasePhraseToRule
 } from "./model";
 import { evaluateChecklistFor, getPublishChecklist, headerForRow } from "./queries";
@@ -571,10 +572,22 @@ export async function publishProduct(input: PublishProductInput): Promise<Action
   return runAdminAction("catalog.publish", "conteudo", publishProductSchema, input, async ({ access, input: data }) => {
     const db = catalogDb();
     const current = await requireProductRow(data.id, db);
-    const checklist = await evaluateChecklistFor(current);
+    let checklist = await evaluateChecklistFor(current);
 
     if (!checklist) {
       throw new CatalogNotFoundError(PRODUCT_NOT_FOUND);
+    }
+
+    // "Publicar sem aulas, com um aviso": o aviso vira a liberação "sem data" do produto, na mesma gravação.
+    const noticeRule = publishNoticeRule({ checklist, notice: data.notice });
+
+    if (noticeRule) {
+      // A liberação do produto e da aba Acesso e venda: quem so publica nao muda essa regra.
+      if (!can(access, "catalog.access")) {
+        throw new CatalogRuleError("Publicar sem aulas muda a liberação do produto. Peça a quem cuida de acesso e venda.");
+      }
+
+      checklist = (await evaluateChecklistFor({ ...current, release_rule: noticeRule })) ?? checklist;
     }
 
     if (!checklist.canPublish) {
@@ -598,7 +611,7 @@ export async function publishProduct(input: PublishProductInput): Promise<Action
       expectedUpdatedAt: data.expectedUpdatedAt,
       id: data.id,
       notFoundMessage: PRODUCT_NOT_FOUND,
-      patch: { publication_status: "published" },
+      patch: { publication_status: "published", ...(noticeRule ? { release_rule: noticeRule } : {}) },
       table: "content_items"
     });
 
