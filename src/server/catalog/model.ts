@@ -551,6 +551,21 @@ export type PublishChecklist = {
 };
 
 /**
+ * "Publicar sem aulas, com um aviso" (docs/17 §1.6.5a): o dialogo Publicar oferece Em breve / Em gravação quando
+ * o que falta e aula publicada. So entao o aviso vira a liberação "sem data" do produto; com aula publicada (ou
+ * sem aviso pedido) nada muda, para um pedido antigo nao fechar um produto que ja tem conteudo.
+ */
+export function publishNoticeRule(input: { checklist: PublishChecklist; notice: ContentNotice | null | undefined }): ReleaseRuleConfig | null {
+  if (!input.notice) {
+    return null;
+  }
+
+  const lessons = input.checklist.items.find((item) => item.id === "lessons");
+
+  return lessons?.state === "blocker" ? releasePhraseToRule({ mode: "no_date", notice: input.notice }) : null;
+}
+
+/**
  * Bloqueiam: sem capa (o card do aluno e a capa) e zero aulas publicadas ("Publique pelo menos uma aula").
  * Avisam sem bloquear: aula publicada sem video e produto fechado sem link de compra.
  * Com a liberação do produto "sem data" (Em breve, Em gravação...), zero aulas deixa de bloquear e vira aviso: o
@@ -579,8 +594,8 @@ export function evaluatePublishChecklist(input: PublishChecklistInput): PublishC
           }
         : {
             detail: isFormation
-              ? "Publique pelo menos uma aula em um curso desta formação, ou deixe a formação “Sem data” em Acesso e venda › Liberação."
-              : "Publique pelo menos uma aula, ou deixe o produto “Sem data” em Acesso e venda › Liberação.",
+              ? "Publique pelo menos uma aula em um curso desta formação, ou publique sem aulas com um aviso, como “Em breve” ou “Em gravação”."
+              : "Publique pelo menos uma aula, ou publique sem aulas com um aviso, como “Em breve” ou “Em gravação”.",
             id: "lessons",
             label: "Pelo menos 1 aula publicada",
             state: "blocker"

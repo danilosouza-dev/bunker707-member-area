@@ -11,7 +11,8 @@ const { isReleaseRuleSatisfied, resolveReleaseState } = await import("../src/ser
 const { getReleaseRuleNotice, pickReleaseNotice } = await import("../src/lib/release-rules.ts");
 const { isMemberReleaseState } = await import("../src/lib/release-state.ts");
 const model = await import("../src/server/catalog/model.ts");
-const { releasePhraseSchema, updateModuleSchema, updateProductAccessSchema } = await import("../src/server/catalog/schemas.ts");
+const schemas = await import("../src/server/catalog/schemas.ts");
+const { releasePhraseSchema, updateModuleSchema, updateProductAccessSchema } = schemas;
 const forms = await import("../src/components/admin/v2/products/product-forms.ts");
 const lessonDraft = await import("../src/components/admin/v2/content/lesson-draft.ts");
 
@@ -151,7 +152,7 @@ test("publicar: produto sem data vai ao ar sem aula; sem isso, zero aulas contin
   for (const format of ["formacao", "curso"]) {
     const bloqueado = model.evaluatePublishChecklist({ ...base, format });
     assert.equal(bloqueado.canPublish, false, `${format} vazio com outra liberacao continua bloqueado`);
-    assert.match(bloqueado.items.find((item) => item.id === "lessons").detail, /“Sem data” em Acesso e venda › Liberação/, "o bloqueio aponta a saida");
+    assert.match(bloqueado.items.find((item) => item.id === "lessons").detail, /publique sem aulas com um aviso, como “Em breve” ou “Em gravação”/, "o bloqueio aponta a saida");
 
     const semData = model.evaluatePublishChecklist({ ...base, contentNoticeLabel: "Em gravação", format });
     const lessons = semData.items.find((item) => item.id === "lessons");
@@ -170,4 +171,56 @@ test("publicar: produto sem data vai ao ar sem aula; sem isso, zero aulas contin
     model.evaluatePublishChecklist({ ...base, contentNoticeLabel: "Em gravação", format: "curso", publishedLessons: 2 }).items.find((item) => item.id === "lessons").state,
     "ok"
   );
+});
+
+test("publicar sem aulas com aviso: o aviso so vira a liberação quando o que falta e aula", () => {
+  const base = { audience: "all_students", format: "formacao", hasCover: true, publishedLessonsWithoutVideo: 0 };
+  const semAulas = model.evaluatePublishChecklist({ ...base, publishedLessons: 0 });
+  const comAulas = model.evaluatePublishChecklist({ ...base, publishedLessons: 3 });
+  const gravando = { kind: "recording" };
+
+  assert.deepEqual(
+    model.publishNoticeRule({ checklist: semAulas, notice: gravando }),
+    { mode: "no_date", notice: gravando },
+    "sem aulas: o aviso escolhido no Publicar vira a regra sem data"
+  );
+  assert.equal(model.publishNoticeRule({ checklist: semAulas, notice: undefined }), null, "sem aviso pedido nada muda");
+  assert.equal(model.publishNoticeRule({ checklist: comAulas, notice: gravando }), null, "com aula publicada o aviso nao fecha o produto");
+
+  // Com a regra aplicada, o mesmo produto sem aulas passa no checklist; a capa continua obrigatoria.
+  const regra = model.publishNoticeRule({ checklist: semAulas, notice: { kind: "custom", text: "Abre em março" } });
+  const depois = model.evaluatePublishChecklist({ ...base, contentNoticeLabel: notice.noDateNoticeLabel(regra.notice), publishedLessons: 0 });
+  assert.equal(depois.canPublish, true);
+  assert.match(depois.items.find((item) => item.id === "lessons").detail, /com o aviso “Abre em março”/);
+
+  const semCapa = model.evaluatePublishChecklist({ ...base, contentNoticeLabel: "Em breve", hasCover: false, publishedLessons: 0 });
+  assert.equal(semCapa.canPublish, false, "sem capa nao publica nem com aviso");
+});
+
+test("publicar sem aulas com aviso: o pedido aceita o aviso e recusa texto proprio vazio", () => {
+  const pedido = { expectedUpdatedAt: "2026-11-28T12:00:00.000Z", id: "formation-teste" };
+
+  assert.equal(schemas.publishProductSchema.safeParse(pedido).success, true, "sem aviso continua valendo");
+  assert.deepEqual(schemas.publishProductSchema.parse({ ...pedido, notice: { kind: "recording" } }).notice, { kind: "recording" });
+  assert.equal(schemas.publishProductSchema.safeParse({ ...pedido, notice: { kind: "custom", text: "   " } }).success, false);
+  assert.equal(schemas.publishProductSchema.safeParse({ ...pedido, notice: { kind: "custom", text: "x".repeat(25) } }).success, false);
+});
+
+test("card com aviso sem data: capa colorida e selo no canto, sem cadeado nem quadro por cima", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const card = await readFile(new URL("../src/components/content-card.tsx", import.meta.url), "utf8");
+  const structure = await readFile(new URL("../src/components/content-structure-section.tsx", import.meta.url), "utf8");
+
+  // Home: o aviso sem data vira o selo; o preto e branco, o cadeado e o quadro grande ficam para os outros bloqueios.
+  assert.match(card, /const noticeLabel = releaseNotice\?\.kind === "no_date" \? releaseNotice\.shortLabel : null;/);
+  assert.match(card, /const imageStateClass = isLocked && !noticeLabel/);
+  assert.match(card, /\{isLocked && hasCover && !noticeLabel \? \(/);
+  assert.match(card, /\{noticeLabel && hasCover \? \(\s*<ContentNoticePill/);
+  assert.match(card, /\{isReleaseLocked && hasCover && !noticeLabel \? \(/);
+  // Quem nao tem acesso continua com o botao de compra, mesmo com o aviso.
+  assert.match(card, /item\.isLocked \? item\.purchaseLabel \?\? "Comprar" : noticeLabel \?\?/);
+
+  // Card do modulo e do curso da formacao: o selo "sem data" tira o visual de bloqueado.
+  assert.match(structure, /plain: notice\.kind === "no_date"/);
+  assert.match(structure, /const showLockLook = isLocked && !releaseLabel\?\.plain;/);
 });

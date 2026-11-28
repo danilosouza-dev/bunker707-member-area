@@ -24,7 +24,7 @@ const modeLabels: Record<ReleaseMode, string> = {
   after_previous_lesson: "Depois da aula anterior",
   fixed_date: "Em uma data",
   immediate: "Na hora",
-  no_date: "Sem data"
+  no_date: "Em breve / Em gravação"
 };
 
 type ReleasePhraseFieldProps = {
