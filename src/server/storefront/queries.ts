@@ -5,6 +5,8 @@ import "server-only";
 // O mapeamento e puro e testado em tests/admin-storefront.test.mjs (model.ts).
 
 import { getSupabaseAdminClient } from "@/server/db/supabase/client";
+import { WEBINARS_FEATURE } from "@/server/licensing/features";
+import { isFeatureEnabledNow } from "@/server/licensing/guards";
 import {
   mapStorefrontBrand,
   mapStorefrontEditorData,
@@ -97,13 +99,19 @@ async function readModuleOwners(productIds: readonly string[]): Promise<Storefro
 /**
  * Vitrine: fileiras gravadas (ou a ordem padrao) com a versao, banner, logo e os produtos que podem
  * aparecer. Tambem e a leitura da tela Modulos e de setHomeModuleRow (src/server/member-area).
+ * A fileira "Lives" vem sempre na lista (no topo e ligada enquanto a equipe nao mexeu nela); sem o modulo
+ * dos Webinarios na licenca (docs/32 §11.8), ela nao existe na Vitrine.
  */
 export async function getStorefrontEditorData(): Promise<StorefrontEditorData> {
-  const [platformRows, contentRows] = await Promise.all([readPlatformSettings(STOREFRONT_SETTING_KEYS), readStorefrontContent()]);
+  const [platformRows, contentRows, livesEnabled] = await Promise.all([
+    readPlatformSettings(STOREFRONT_SETTING_KEYS),
+    readStorefrontContent(),
+    isFeatureEnabledNow(WEBINARS_FEATURE)
+  ]);
   const productIds = contentRows.map((row) => row.id);
   const [settingsRows, moduleRows] = await Promise.all([readProductSettings(productIds), readModuleOwners(productIds)]);
 
-  return mapStorefrontEditorData({ contentRows, moduleRows, platformRows, settingsRows });
+  return mapStorefrontEditorData({ contentRows, livesEnabled, moduleRows, platformRows, settingsRows });
 }
 
 /** Marca: banner da home, logo, icone da escola (branding.schoolIcon, o simbolo padrao quando ausente) e estilo. */

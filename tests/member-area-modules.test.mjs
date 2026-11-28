@@ -593,13 +593,14 @@ test("ligar com a vitrine publicada: grava so homeSections, com a versao lida, e
   assert.equal(result.data.status, "on");
   assert.equal(result.data.title, "Trilha de IA");
   assert.equal(result.data.afterTitle, "Minhas compras");
-  assert.equal(result.data.position, 3);
+  assert.equal(result.data.position, 4, "a fileira Lives conta: ela abre a lista enquanto a equipe nao a move");
 
   const writes = db.calls.writes.map((write) => `${write.op}:${write.table}`);
   assert.deepEqual(writes, ["update:platform_settings"], "uma escrita, so na chave da vitrine");
   const saved = homeSectionsRow(db);
   assert.notEqual(saved.updated_at, OLD, "versao nova carimbada");
-  assert.deepEqual(saved.value.map((section) => section.sourceContentId ?? section.id), ["continue-watching", "my-purchases", "curso-ia", "showcase", "upcoming"]);
+  // A vitrine deste teste foi gravada antes de a fileira Lives existir: ela e gravada junto, no topo, onde ja aparecia.
+  assert.deepEqual(saved.value.map((section) => section.sourceContentId ?? section.id), ["lives", "continue-watching", "my-purchases", "curso-ia", "showcase", "upcoming"]);
 
   assert.deepEqual(db.calls.rpc, [
     { args: { p_content_id: "curso-ia", p_set: { homeModuleSection: { enabled: true } }, p_unset: [] }, name: "admin_patch_product_settings" }
@@ -619,8 +620,8 @@ test("vitrine nunca publicada: a primeira gravacao cria a chave com a ordem padr
   assert.deepEqual(db.calls.writes.map((write) => `${write.op}:${write.table}`), ["insert:platform_settings"]);
   assert.deepEqual(
     homeSectionsRow(db).value.map((section) => section.sourceContentId ?? section.id),
-    ["continue-watching", "my-purchases", "curso-ia", "showcase", "upcoming"],
-    "o aluno continua vendo as mesmas fileiras, mais a nova"
+    ["lives", "continue-watching", "my-purchases", "curso-ia", "showcase", "upcoming"],
+    "o aluno continua vendo as mesmas fileiras (a Lives no topo, como sempre), mais a nova"
   );
 });
 
@@ -672,8 +673,8 @@ test("vitrine nunca publicada, mas alguem publicou no meio: a segunda tentativa 
   assert.deepEqual(db.calls.writes.map((write) => write.op), ["insert", "update"]);
   assert.deepEqual(
     homeSectionsRow(db).value.map((section) => section.sourceContentId ?? section.id),
-    ["my-purchases", "curso-ia", "showcase", "upcoming"],
-    "parte da vitrine que o outro publicou (sem Continue assistindo) e a nossa fileira"
+    ["lives", "my-purchases", "curso-ia", "showcase", "upcoming"],
+    "parte da vitrine que o outro publicou (sem Continue assistindo), a fileira Lives no topo e a nossa fileira"
   );
 });
 
@@ -711,7 +712,7 @@ test("desligar: fileira fica guardada (oculta) e o espelho do legado sai", async
 
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual([result.data.status, result.data.title, result.data.sectionId], ["off", "Trilha", "m-ia"]);
-  assert.equal(homeSectionsRow(db).value[2].isActive, false);
+  assert.equal(homeSectionsRow(db).value.find((section) => section.id === "m-ia").isActive, false);
   assert.deepEqual(db.calls.rpc[0].args, { p_content_id: "curso-ia", p_set: {}, p_unset: ["homeModuleSection"] });
 });
 

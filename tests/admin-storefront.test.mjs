@@ -80,22 +80,23 @@ test("vitrine nunca publicada: ordem padrao com os destaques ligados nos produto
   assert.deepEqual(
     data.sections.map((item) => [item.id, item.contentSource, item.order]),
     [
-      ["continue-watching", "recent_lessons", 0],
-      ["my-purchases", "entitlement_products", 1],
-      ["course-modules-curso-prompts", "selected_content_structure", 2],
-      ["showcase", "sellable_products", 3],
-      ["upcoming", "upcoming_products", 4]
+      ["lives", "lives", 0],
+      ["continue-watching", "recent_lessons", 1],
+      ["my-purchases", "entitlement_products", 2],
+      ["course-modules-curso-prompts", "selected_content_structure", 3],
+      ["showcase", "sellable_products", 4],
+      ["upcoming", "upcoming_products", 5]
     ],
-    "formacao nao tem destaque padrao; oculto e sem modulos tambem ficam de fora"
+    "a fileira Lives abre a ordem; formacao nao tem destaque padrao; oculto e sem modulos tambem ficam de fora"
   );
 
-  const structure = data.sections[2];
+  const structure = data.sections[3];
   assert.equal(structure.sourceContentId, "curso-prompts");
   assert.equal(structure.layout, "compact");
   assert.equal(structure.subtitle, "Cursos Online");
-  assert.equal(data.sections[0].visibility, "all", "Continue assistindo ja depende de cada aluno");
-  assert.equal(data.sections[1].visibility, "students", "Minhas compras: so quem ja comprou");
-  assert.equal(data.sections[4].title, "Em breve na Bunker707");
+  assert.equal(data.sections[1].visibility, "all", "Continue assistindo ja depende de cada aluno");
+  assert.equal(data.sections[2].visibility, "students", "Minhas compras: so quem ja comprou");
+  assert.equal(data.sections[5].title, "Em breve na Bunker707");
 });
 
 test("vitrine publicada: le as fileiras gravadas, descarta as invalidas e normaliza a ordem", () => {
@@ -117,8 +118,10 @@ test("vitrine publicada: le as fileiras gravadas, descarta as invalidas e normal
   assert.deepEqual(
     data.sections.map((item) => [item.id, item.order, item.itemIds]),
     [
-      ["a", 0, ["curso-prompts"]],
-      ["b", 1, []]
+      // Gravada antes de a fileira Lives existir: ela entra no topo (tests/vitrine-fileira-de-lives.test.mjs).
+      ["lives", 0, []],
+      ["a", 1, ["curso-prompts"]],
+      ["b", 2, []]
     ]
   );
 });

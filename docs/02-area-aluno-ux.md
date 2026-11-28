@@ -211,6 +211,16 @@ A fileira `Produtos a venda`/`Vitrine` mostra somente produtos vendaveis aos qua
 
 Uma fileira como `Em breve na Bunker707` pode mostrar proximos cursos, formacoes, bootcamps, novidades e listas de espera para criar expectativa sem liberar acesso.
 
+Fileira `Lives` (desde 28/11/2026): a secao de lives da home (o card `Proxima live` ou `Replay disponivel`, docs/30 §1.1) deixou de ser um bloco fixo acima das fileiras e virou uma fileira da Vitrine como as outras. A equipe a oculta, mostra, move para cima e para baixo, troca o titulo e escolhe o `Quem pode ver` em `/admin` > Area de membros > Vitrine. Regras:
+
+- e uma fileira so, automatica: mostra a proxima live ou, por alguns dias, o replay disponivel, do webinario em que a equipe ligou `Card na pagina inicial`;
+- quem ve cada live e cada replay continua decidido pelo webinario (o `Quem pode` dele): a fileira nunca mostra o que o aluno nao pode ver;
+- sem live nem replay para aquele aluno, a fileira nao aparece, como qualquer fileira sem itens;
+- ocultar a fileira so a tira da home: a pagina `/webinarios`, a faixa `Ao vivo agora`, os lembretes e o acesso as lives nao mudam;
+- escola que ja tinha a Vitrine publicada antes desta entrega: a fileira entra ligada e no topo, onde as lives sempre apareceram, e nada muda na home ate a equipe mexer;
+- a fileira nao tem `Excluir` (fora da lista ela voltaria para o topo): para tirar da home, `Ocultar da home`;
+- sem o modulo dos Webinarios na licenca (docs/32), a fileira nao existe na Vitrine nem na home.
+
 Produto, modulo ou aula no ar antes de o conteudo ficar pronto (28/11/2026, `docs/17` §1.6.5a): a equipe escolhe a liberacao `Sem data` com o aviso `Em breve`, `Em gravação` ou um texto proprio. O aluno ve o aviso onde veria a data da liberacao (card do produto, selo do card do modulo, linha da aula e sobre o player) e nao abre aquele item; o resto do que ele tem continua aberto.
 
 Regra de produto da vitrine:
