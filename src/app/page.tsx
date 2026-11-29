@@ -29,7 +29,8 @@ export default async function Home({ searchParams }: HomeProps) {
   const accessPreviewMode = shellData.canUseAccessPreview ? requestedAccessPreviewMode : undefined;
   // O card "Proxima live" (docs/30 §1.1) vem em paralelo e nunca derruba a pagina. A faixa "Ao vivo agora" e "Comeca em
   // 1 h: Entrar" saiu daqui: ela fica no topo de todas as paginas (AppShell, live-now-banner.tsx). Sem o modulo dos
-  // Webinarios na licenca (docs/32 §11.8), nem le as lives: a fileira some.
+  // Webinarios na licenca (docs/32 §11.8), nem le as lives: a fileira some. Onde a fileira "Lives" fica, e se fica, a
+  // equipe decide na Vitrine como qualquer outra fileira (a linha `variant: "lives"` de homeRows, na ordem publicada).
   const webinarsOn = featureVisible(WEBINARS_FEATURE, shellData.disabledFeatures);
   const [{ hero: storedHero, homeRows, modalStructures }, lives] = await Promise.all([
     getHomePageData(accessPreviewMode, user),
@@ -50,8 +51,14 @@ export default async function Home({ searchParams }: HomeProps) {
     >
       <HeroSection accessPreviewMode={accessPreviewMode} hero={hero} />
       <div className={`relative z-20 space-y-20 pb-24 ${heroVisible ? "mt-[var(--member-hero-overlap)]" : "pt-24"}`}>
-        {lives?.card ? <HomeLivesRow accessPreviewMode={accessPreviewMode} card={lives.card} serverNow={lives.now} /> : null}
         {homeRows.map((row) => {
+          if (row.variant === "lives") {
+            // Sem live nem replay para este aluno (ou sem o modulo), a fileira nao aparece.
+            return lives?.card ? (
+              <HomeLivesRow accessPreviewMode={accessPreviewMode} card={lives.card} key={row.id} serverNow={lives.now} title={row.title} />
+            ) : null;
+          }
+
           if (row.variant === "course_modules" && row.course && row.modules) {
             return (
               <FeaturedStructureHomeSection

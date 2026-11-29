@@ -84,6 +84,8 @@ export type StorefrontHero = { enabled: boolean; image: string; mediaType: "imag
 
 export type StorefrontEditorData = {
   hero: StorefrontHero;
+  /** false = sem o modulo dos Webinarios na licenca: a fileira "Lives" nao existe na Vitrine. */
+  livesEnabled: boolean;
   logoImage: string | null;
   products: StorefrontProduct[];
   sections: HomeSectionConfig[];
@@ -165,6 +167,7 @@ const CONTENT_SOURCES = new Set<HomeSectionContentSource>([
   "entitlement_products",
   "sellable_products",
   "upcoming_products",
+  "lives",
   "manual",
   "selected_content_structure"
 ]);
@@ -228,7 +231,7 @@ export function normalizeStoredSections(value: unknown): HomeSectionConfig[] {
 
 export type AutomaticSource = Extract<
   HomeSectionContentSource,
-  "recent_lessons" | "entitlement_products" | "sellable_products" | "upcoming_products"
+  "recent_lessons" | "entitlement_products" | "sellable_products" | "upcoming_products" | "lives"
 >;
 
 export type AutomaticSourceOption = {
@@ -278,8 +281,80 @@ export const AUTOMATIC_SOURCES: readonly AutomaticSourceOption[] = [
     source: "upcoming_products",
     subtitle: "Próximos cursos, formações e turmas para entrar no radar.",
     visibility: "all"
+  },
+  {
+    description:
+      "A próxima live ou o replay disponível, só para quem pode ver cada webinário. Sem live nem replay para o aluno, a fileira não aparece.",
+    label: "Lives",
+    layout: "vertical",
+    sectionType: "content_carousel",
+    source: "lives",
+    // A linha acima do titulo ja diz "Próxima live" ou "Replay disponível": a fileira nao tem subtitulo.
+    subtitle: "",
+    visibility: "all"
   }
 ];
+
+/* ------------------------------------------------------------------------------------------------
+ * A fileira "Lives" (docs/30 §1.1 e docs/17, Vitrine)
+ * ---------------------------------------------------------------------------------------------- */
+
+export const LIVES_SOURCE = "lives" satisfies AutomaticSource;
+export const LIVES_SECTION_ID = "lives";
+
+export function isLivesSection(section: Pick<HomeSectionConfig, "contentSource">) {
+  return section.contentSource === LIVES_SOURCE;
+}
+
+/** A fileira "Lives" como nasce: ligada, para todos os alunos (quem ve cada live e decidido pelo webinario). */
+export function defaultLivesSection(order = 0): HomeSectionConfig {
+  const option = getAutomaticSource(LIVES_SOURCE);
+
+  return {
+    contentSource: option.source,
+    id: LIVES_SECTION_ID,
+    isActive: true,
+    itemIds: [],
+    layout: option.layout,
+    order,
+    sectionType: option.sectionType,
+    title: option.label,
+    visibility: option.visibility
+  };
+}
+
+/**
+ * A lista de fileiras sempre com a "Lives". Vitrine gravada antes de a fileira existir (sem ela na lista): entra
+ * ligada e no topo, onde a home sempre mostrou as lives, e nada muda sozinho para o aluno ate a equipe mexer. Por
+ * isso a fileira nao tem "Excluir" (canDeleteSection): fora da lista ela voltaria para o topo; para tirar, "Ocultar".
+ */
+export function ensureLivesSection(sections: readonly HomeSectionConfig[]): HomeSectionConfig[] {
+  const ordered = normalizeSectionOrder(sections);
+
+  if (ordered.some(isLivesSection)) {
+    return ordered;
+  }
+
+  const taken = new Set(ordered.map((section) => section.id));
+  const id = taken.has(LIVES_SECTION_ID) ? makeSectionId(ordered) : LIVES_SECTION_ID;
+
+  return [{ ...defaultLivesSection(), id }, ...ordered].map((section, order) => ({ ...section, order }));
+}
+
+/** Sem o modulo dos Webinarios na licenca a fileira nao existe: sai da lista que a equipe ve e publica. */
+export function withoutLivesSection(sections: readonly HomeSectionConfig[]): HomeSectionConfig[] {
+  return normalizeSectionOrder(sections.filter((section) => !isLivesSection(section)));
+}
+
+/** Toda fileira pode ser excluida, menos a "Lives" (ela se oculta; ver ensureLivesSection). */
+export function canDeleteSection(section: Pick<HomeSectionConfig, "contentSource">) {
+  return !isLivesSection(section);
+}
+
+/** Fileiras com o campo Subtítulo no painel: todas, menos a "Lives" (a linha de cima ja diz o que ha nela). */
+export function sectionHasSubtitle(draft: Pick<SectionDraft, "kind" | "source">) {
+  return !(draft.kind === "automatic" && draft.source === LIVES_SOURCE);
+}
 
 export function isAutomaticSource(source: HomeSectionContentSource): source is AutomaticSource {
   return AUTOMATIC_SOURCES.some((option) => option.source === source);
@@ -482,6 +557,7 @@ export function buildDefaultSections(products: readonly StorefrontProduct[], str
   };
 
   return [
+    defaultLivesSection(),
     automatic("recent_lessons", "continue-watching"),
     automatic("entitlement_products", "my-purchases"),
     ...structural,
@@ -492,6 +568,8 @@ export function buildDefaultSections(products: readonly StorefrontProduct[], str
 
 export function mapStorefrontEditorData(input: {
   contentRows: readonly StorefrontContentRow[];
+  /** Ausente = ligado. false = sem o modulo dos Webinarios: a Vitrine fica sem a fileira "Lives". */
+  livesEnabled?: boolean;
   moduleRows: readonly StorefrontModuleRow[];
   platformRows: readonly PlatformSettingRow[];
   settingsRows: readonly StorefrontSettingsRow[];
@@ -500,12 +578,15 @@ export function mapStorefrontEditorData(input: {
   const { defaultStructureIds, products } = mapStorefrontProducts(input);
   const sectionsRow = input.platformRows.find((row) => row.key === "homeSections");
   const sectionsConfigured = Boolean(sectionsRow);
+  const livesEnabled = input.livesEnabled !== false;
+  const sections = sectionsConfigured ? normalizeStoredSections(sectionsRow?.value) : buildDefaultSections(products, defaultStructureIds);
 
   return {
     hero: normalizeHero(settings.get("hero")),
+    livesEnabled,
     logoImage: normalizeLogo(settings.get("branding"), settings.has("branding")),
     products,
-    sections: sectionsConfigured ? normalizeStoredSections(sectionsRow?.value) : buildDefaultSections(products, defaultStructureIds),
+    sections: livesEnabled ? ensureLivesSection(sections) : withoutLivesSection(sections),
     sectionsConfigured,
     sectionsUpdatedAt: sectionsRow ? (sectionsRow.updated_at ?? null) : null
   };
@@ -624,12 +705,23 @@ export function sectionToDraft(section: HomeSectionConfig): SectionDraft {
   };
 }
 
-/** Fontes automaticas que ainda nao estao na vitrine (cada uma so pode aparecer uma vez). */
+/**
+ * Fontes automaticas que ainda nao estao na vitrine (cada uma so pode aparecer uma vez). A "Lives" nunca e
+ * criada pela equipe (ja vem na lista, ensureLivesSection): so vale para a propria fileira dela, em edicao.
+ */
 export function availableAutomaticSources(sections: readonly HomeSectionConfig[], exceptSectionId?: string) {
+  const editing = exceptSectionId ? sections.find((section) => section.id === exceptSectionId) : undefined;
   const used = new Set(sections.filter((section) => section.id !== exceptSectionId).map((section) => section.contentSource));
 
-  return AUTOMATIC_SOURCES.filter((option) => !used.has(option.source));
+  return AUTOMATIC_SOURCES.filter(
+    (option) => !used.has(option.source) && (option.source !== LIVES_SOURCE || (editing ? isLivesSection(editing) : false))
+  );
 }
+
+/** As fontes automaticas que "Nova fileira" oferece (todas, menos a "Lives", que ja vem na lista). */
+export const CREATABLE_AUTOMATIC_SOURCES: readonly AutomaticSourceOption[] = AUTOMATIC_SOURCES.filter(
+  (option) => option.source !== LIVES_SOURCE
+);
 
 export type SectionDraftErrors = Partial<Record<"itemIds" | "source" | "sourceContentId" | "title", string>>;
 
@@ -675,7 +767,7 @@ export function draftToSection(
   base: { id: string; isActive: boolean; order: number },
   productsById: ReadonlyMap<string, StorefrontProduct>
 ): HomeSectionConfig {
-  const subtitle = draft.subtitle.trim() || undefined;
+  const subtitle = sectionHasSubtitle(draft) ? draft.subtitle.trim() || undefined : undefined;
 
   if (draft.kind === "automatic") {
     const option = getAutomaticSource(draft.source);
@@ -952,6 +1044,7 @@ export type SectionPreview =
 
 const PER_STUDENT_NOTES: Partial<Record<AutomaticSource, string>> = {
   entitlement_products: "Muda para cada aluno: os produtos que ele tem acesso.",
+  lives: "Muda para cada aluno: a próxima live ou o replay que ele pode ver. Sem live nem replay, a fileira não aparece.",
   recent_lessons: "Muda para cada aluno: as aulas que ele começou."
 };
 

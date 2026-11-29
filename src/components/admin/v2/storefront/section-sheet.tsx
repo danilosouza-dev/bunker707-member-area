@@ -7,16 +7,18 @@ import { Input } from "@/components/ui/input";
 import type { HomeSectionConfig } from "@/lib/platform-types";
 import { cn } from "@/lib/utils";
 import {
-  AUTOMATIC_SOURCES,
+  CREATABLE_AUTOMATIC_SOURCES,
   SECTION_KIND_LABELS,
   SECTION_SUBTITLE_MAX,
   SECTION_TITLE_MAX,
   STRUCTURE_LAYOUT_OPTIONS,
   VISIBILITY_OPTIONS,
   availableAutomaticSources,
+  canDeleteSection,
   changeDraftSource,
   emptySectionDraft,
   getAutomaticSource,
+  sectionHasSubtitle,
   sectionToDraft,
   validateSectionDraft,
   type AutomaticSource,
@@ -84,6 +86,10 @@ const kindHints: Record<SectionKind, string> = {
 
 const FORM_ID = "vitrine-section-form";
 
+/** No painel da fileira "Lives": por onde a equipe decide o que entra nela e por que nao ha Excluir. */
+const LIVES_ROW_HINT =
+  "Cada live entra aqui quando “Card na página inicial” está ligado no webinário (Comunicação › Webinários › Avisar). Esta fileira não tem Excluir: para tirá-la da home, use “Ocultar da home”.";
+
 /**
  * Um AdminSheet so (abre e fecha com animacao); o formulario dentro remonta a cada abertura
  * (`sessionKey`), com rascunho limpo para criar ou os valores atuais para editar.
@@ -97,7 +103,7 @@ export function SectionSheet(props: SectionSheetProps & { sessionKey: number }) 
       eyebrow="Vitrine"
       footer={
         <>
-          {editing && canEdit ? (
+          {editing && canEdit && canDeleteSection(editing) ? (
             <Button
               className="px-3 text-[var(--error)] hover:bg-[var(--error-bg)] hover:text-[var(--error)]"
               onClick={() => onDelete(editing.id)}
@@ -218,7 +224,7 @@ function SectionForm({ canEdit, editing, onApply, products, sections }: SectionS
           <AdminSheetSection title="O que a fileira mostra">
             {creating ? (
               <div aria-label="Fileira automática" className="flex flex-col gap-2" role="radiogroup">
-                {AUTOMATIC_SOURCES.map((option) => {
+                {CREATABLE_AUTOMATIC_SOURCES.map((option) => {
                   const used = !available.some((entry) => entry.source === option.source);
                   const checked = draft.source === option.source;
 
@@ -268,9 +274,14 @@ function SectionForm({ canEdit, editing, onApply, products, sections }: SectionS
                 {errors.source ? <p className="text-[13px] leading-5 text-[var(--error)]">{errors.source}</p> : null}
               </div>
             ) : (
-              <p className="text-sm leading-5 text-[var(--text-secondary)]">
-                <span className="font-medium text-[var(--text-primary)]">{automatic?.label}.</span> {automatic?.description}
-              </p>
+              <>
+                <p className="text-sm leading-5 text-[var(--text-secondary)]">
+                  <span className="font-medium text-[var(--text-primary)]">{automatic?.label}.</span> {automatic?.description}
+                </p>
+                {editing && !canDeleteSection(editing) ? (
+                  <p className="text-xs leading-5 text-[var(--text-secondary)]">{LIVES_ROW_HINT}</p>
+                ) : null}
+              </>
             )}
           </AdminSheetSection>
         ) : null}
@@ -341,16 +352,18 @@ function SectionForm({ canEdit, editing, onApply, products, sections }: SectionS
               value={draft.title}
             />
           </AdminField>
-          <AdminField hint={subtitleHint} id="vitrine-subtitle" label="Subtítulo" optional>
-            <textarea
-              aria-describedby={fieldDescribedBy("vitrine-subtitle", { hint: subtitleHint })}
-              className={cn(adminTextareaClass, "min-h-20")}
-              id="vitrine-subtitle"
-              maxLength={SECTION_SUBTITLE_MAX}
-              onChange={(event) => update("subtitle", event.target.value)}
-              value={draft.subtitle}
-            />
-          </AdminField>
+          {sectionHasSubtitle(draft) ? (
+            <AdminField hint={subtitleHint} id="vitrine-subtitle" label="Subtítulo" optional>
+              <textarea
+                aria-describedby={fieldDescribedBy("vitrine-subtitle", { hint: subtitleHint })}
+                className={cn(adminTextareaClass, "min-h-20")}
+                id="vitrine-subtitle"
+                maxLength={SECTION_SUBTITLE_MAX}
+                onChange={(event) => update("subtitle", event.target.value)}
+                value={draft.subtitle}
+              />
+            </AdminField>
+          ) : null}
           <AdminField id="vitrine-visibility" label="Quem vê esta fileira">
             <PillGroup
               ariaLabel="Quem vê esta fileira"

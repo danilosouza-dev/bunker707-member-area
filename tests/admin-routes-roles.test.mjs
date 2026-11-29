@@ -11,7 +11,8 @@ import "./support/resolve-extensionless-ts.mjs";
 // - toda leitura tem guarda;
 // - rotas de uma aula ou de um comentario dizem em que curso mexem (segundo argumento), para o
 //   Professor so alcancar os cursos dele (docs/17 §2.3);
-// - as rotas que mudam o catalogo invalidam o cache dele com { from: "route" } depois de gravar.
+// - as rotas que mudam o catalogo (a equipe publicando pela tela) invalidam o cache dele com
+//   { from: "admin-route" } depois de gravar: a proxima visita do aluno ja le o que foi publicado.
 
 const { ADMIN_ACTION_ROLES, rolesFor } = await import("../src/server/auth/roles.ts");
 
@@ -147,7 +148,7 @@ test("alunos: toda Server Action passa por runAdminAction com uma acao students.
   assert.doesNotMatch(actions, /requireApiAdmin|getSupabaseAdminClient\(/);
 });
 
-test("rotas que mudam o catalogo invalidam o cache depois de gravar", () => {
+test("rotas que mudam o catalogo invalidam o cache depois de gravar, valendo ja na proxima visita do aluno", () => {
   const catalogRoutes = ["home-sections", "appearance"];
 
   for (const name of catalogRoutes) {
@@ -157,17 +158,18 @@ test("rotas que mudam o catalogo invalidam o cache depois de gravar", () => {
 
     for (const handler of handlers(route.source).filter((item) => item.method !== "GET")) {
       const label = `${handler.method} /api/admin/${name}`;
-      const invalidation = handler.body.indexOf('invalidateCatalog({ from: "route" })');
+      const invalidation = handler.body.indexOf('invalidateCatalog({ from: "admin-route" })');
       const firstWrite = handler.body.search(/await (?:upsert|delete|reorder|publish|update|import)[A-Za-z]*\(/);
       const success = handler.body.search(/return NextResponse\.json\((?:\{\s*data|result)/);
 
-      assert.ok(invalidation >= 0, `${label}: chama invalidateCatalog({ from: "route" })`);
+      assert.ok(invalidation >= 0, `${label}: chama invalidateCatalog({ from: "admin-route" })`);
+      assert.doesNotMatch(handler.body, /invalidateCatalog\(\{ from: "route" \}\)/, `${label}: nunca o "max" de job e webhook`);
       assert.ok(firstWrite >= 0 && invalidation > firstWrite, `${label}: invalida depois de gravar`);
       assert.ok(success > invalidation, `${label}: invalida antes de responder sucesso`);
     }
   }
 
   for (const route of routes) {
-    assert.doesNotMatch(route.source, /invalidateCatalog\(\{ from: "action" \}\)/, `${route.name}: rota usa from: "route"`);
+    assert.doesNotMatch(route.source, /invalidateCatalog\(\{ from: "action" \}\)/, `${route.name}: rota nunca usa from: "action"`);
   }
 });

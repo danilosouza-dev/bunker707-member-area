@@ -23,6 +23,8 @@ export type HomeSectionContentSource =
   | "entitlement_products"
   | "sellable_products"
   | "upcoming_products"
+  /** A fileira "Lives" (docs/30 §1.1): a proxima live ou o replay disponivel; os cards vem dos Webinarios, nao daqui. */
+  | "lives"
   | "manual"
   | "selected_content_structure";
 export type HomeSectionLayout = "continue" | "vertical" | "compact" | "immersive";
@@ -177,7 +179,8 @@ export type HomeRow = {
   structureItems?: ContentItem[];
   subtitle?: string;
   title: string;
-  variant: "continue" | "vertical" | "course_modules";
+  /** "lives" = o lugar da fileira Lives na ordem da home: sem itens aqui, a pagina desenha o card da live nela. */
+  variant: "continue" | "vertical" | "course_modules" | "lives";
   visibility: RowVisibility;
 };
 
