@@ -67,7 +67,8 @@ export function useStudentSelection() {
   return context;
 }
 
-const checkboxClass =
+/** A caixa de selecao das listas do admin (alunos, webinarios). */
+export const selectionCheckboxClass =
   "size-[18px] border-[var(--border-stronger)] bg-[var(--surface-1)] data-checked:border-[var(--text-primary)] data-checked:bg-[var(--text-primary)] data-checked:text-[var(--surface-0)] data-indeterminate:border-[var(--text-primary)] data-indeterminate:bg-[var(--text-primary)] data-indeterminate:text-[var(--surface-0)] pointer-coarse:size-6";
 
 export function RowSelectCheckbox({ id, label }: { id: string; label: string }) {
@@ -75,7 +76,7 @@ export function RowSelectCheckbox({ id, label }: { id: string; label: string }) 
 
   return (
     <span className="flex min-h-11 items-center">
-      <Checkbox aria-label={`Selecionar ${label}`} checked={selected.has(id)} className={checkboxClass} onCheckedChange={() => toggle(id)} />
+      <Checkbox aria-label={`Selecionar ${label}`} checked={selected.has(id)} className={selectionCheckboxClass} onCheckedChange={() => toggle(id)} />
     </span>
   );
 }
@@ -89,7 +90,7 @@ export function SelectAllCheckbox({ ids }: { ids: readonly string[] }) {
     <Checkbox
       aria-label="Selecionar todos desta página"
       checked={all}
-      className={checkboxClass}
+      className={selectionCheckboxClass}
       indeterminate={some}
       onCheckedChange={(next) => setMany(ids, next === true)}
     />

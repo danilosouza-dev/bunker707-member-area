@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardActionClassName } from "@/components/card-action-style";
+import { ContentNoticePill } from "@/components/content-notice-pill";
 import { useNavigationFeedbackRouter } from "@/components/navigation-feedback";
 import { usePlatformLogoImage } from "@/components/platform-branding";
 import {
@@ -13,7 +14,7 @@ import {
   getCarouselMetrics
 } from "@/components/carousel-navigation";
 import { withAccessPreviewParam } from "@/lib/access-preview";
-import { getReleaseRuleNotice } from "@/lib/release-rules";
+import { getReleaseRuleNotice, type ReleaseRuleNotice } from "@/lib/release-rules";
 import type { AccessPreviewMode } from "@/lib/access-preview";
 import { cssImageUrl } from "@/lib/css-url";
 import { canOptimizeImageSrc } from "@/lib/image-hosts";
@@ -44,10 +45,20 @@ type InternalPosterCardProps = {
   lockedTitle?: string;
   meta?: string;
   progress?: number;
+  /** Selo de liberacao no canto do card ("Liberação em 08/01", "Em breve"...); so quando a liberacao fecha o card. */
+  /** `plain`: liberação "sem data" (Em breve, Em gravação...): capa colorida e so o selo, sem cadeado. */
+  releaseLabel?: { clockDependent?: boolean; plain?: boolean; text: string };
   showAction?: boolean;
   showProgress?: boolean;
   title: string;
 };
+
+/** O selo do card a partir do aviso de liberacao (so quando ele fecha o card). */
+function releaseLabelOf(notice: ReleaseRuleNotice | null | undefined) {
+  return notice?.isLocked
+    ? { clockDependent: notice.isClockDependent, plain: notice.kind === "no_date", text: notice.shortLabel }
+    : undefined;
+}
 
 function ProgressBar({ value }: { value: number }) {
   return (
@@ -70,13 +81,15 @@ function InternalPosterCard({
   lockedTitle,
   meta,
   progress = 0,
+  releaseLabel,
   showAction = true,
   showProgress = true,
   title
 }: InternalPosterCardProps) {
   const router = useNavigationFeedbackRouter();
   const logoImage = usePlatformLogoImage();
-  const imageStateClass = isLocked
+  const showLockLook = isLocked && !releaseLabel?.plain;
+  const imageStateClass = showLockLook
     ? "grayscale saturate-0 contrast-110 brightness-75 group-hover:grayscale-0 group-hover:saturate-100 group-hover:contrast-100 group-hover:brightness-100"
     : "";
   const lockedAccessibilityDetail =
@@ -111,7 +124,7 @@ function InternalPosterCard({
             className={`home-cover-card-image absolute inset-0 bg-cover bg-center ${imageStateClass}`}
             style={{ backgroundImage: cssImageUrl(image) }}
           />
-          {isLocked ? (
+          {showLockLook ? (
             <div className="absolute right-2.5 top-2.5 z-20 grid h-8 w-8 place-items-center rounded-full bg-black/65 text-white shadow-[0_10px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/10 backdrop-blur-[2px] sm:right-3 sm:top-3 sm:h-9 sm:w-9 md:h-10 md:w-10 lg:right-4 lg:top-4 lg:h-11 lg:w-11">
               <Lock className="h-3.5 w-3.5 stroke-[3] sm:h-4 sm:w-4 md:h-[1.1rem] md:w-[1.1rem] lg:h-5 lg:w-5" aria-hidden="true" />
               <span className="sr-only">{lockedTitle ?? "Conteudo bloqueado"}</span>
@@ -150,8 +163,16 @@ function InternalPosterCard({
               </p>
             ) : null}
           </div>
+          {/* Selo de liberacao: visivel sem passar o mouse (titulo e botao so aparecem no hover); no lugar da logo. */}
+          {releaseLabel ? (
+            <ContentNoticePill
+              className="pointer-events-none absolute left-2 top-2 z-30 max-w-[calc(100%-3.75rem)] sm:left-3.5 sm:top-3.5 lg:left-4 lg:top-4 lg:max-w-[calc(100%-5.25rem)]"
+              clockDependent={releaseLabel.clockDependent}
+              label={releaseLabel.text}
+            />
+          ) : null}
           {/* Logo da escola dentro da superficie (ver VerticalCoverCard). */}
-          {logoImage ? (
+          {logoImage && !releaseLabel ? (
             <div className="home-cover-card-logo pointer-events-none absolute left-3 top-3 z-30 w-[56%] max-w-[11rem] opacity-0 sm:left-3.5 sm:top-3.5 lg:left-4 lg:top-4">
               <Image
                 alt=""
@@ -335,6 +356,7 @@ export function ContentStructureSection({
                 lockedDetail={lockedDetail}
                 lockedTitle={item.isLocked ? "Acesso pendente" : releaseNotice?.title}
                 meta={course.durationLabel ?? course.lessons}
+                releaseLabel={releaseLabelOf(item.isLocked || course.isLocked ? null : releaseNotice)}
                 progress={course.progress}
                 showAction={showInternalCardActions}
                 showProgress={false}
@@ -380,6 +402,7 @@ export function ContentStructureSection({
                 lockedDetail={lockedDetail}
                 lockedTitle={lockedTitle}
                 meta={module.meta}
+                releaseLabel={releaseLabelOf(item.isLocked ? null : releaseNotice)}
                 progress={module.progress}
                 showAction={showInternalCardActions && !isLocked && hasLessons}
                 title={module.title}

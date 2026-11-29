@@ -82,6 +82,30 @@ export const WEBINAR_ADMIN_COPY = {
     tabsLabel: "Seções de webinários",
     todos: "Todos"
   },
+  /** Arquivar e Desarquivar varios da lista de uma vez (pedido do produtor de 28/11/2026). */
+  bulk: {
+    archive: "Arquivar",
+    archiveConfirm: {
+      description:
+        "Eles saem da lista e da área do aluno: as páginas e os replays fecham. Arquivar não apaga nada: os relatórios e os números continuam, e Desarquivar devolve cada um como era. O chat original de cada live segue o prazo de guarda do chat (2 anos).",
+      title: (count: number) => (count === 1 ? "Arquivar 1 webinário?" : `Arquivar ${count} webinários?`)
+    },
+    barLabel: "Webinários selecionados",
+    clear: "Limpar seleção",
+    failedTitle: (action: "archive" | "unarchive", count: number) =>
+      action === "archive"
+        ? `${count === 1 ? "1 webinário não foi arquivado" : `${count} webinários não foram arquivados`}`
+        : `${count === 1 ? "1 webinário não foi desarquivado" : `${count} webinários não foram desarquivados`}`,
+    selectPage: "Selecionar todos desta página",
+    selectRow: (title: string) => `Selecionar ${title}`,
+    selected: (count: number) => `${count} ${count === 1 ? "selecionado" : "selecionados"}`,
+    toast: (action: "archive" | "unarchive", count: number) =>
+      action === "archive"
+        ? `${count === 1 ? "1 webinário arquivado" : `${count} webinários arquivados`}. Eles saem da lista e da área do aluno; os relatórios continuam aqui.`
+        : `${count === 1 ? "1 webinário voltou" : `${count} webinários voltaram`} para a lista.`,
+    unarchive: "Desarquivar",
+    working: { archive: "Arquivando…", unarchive: "Desarquivando…" }
+  },
   kpis: {
     liveNow: { definition: "Sessões na sala agora", definitionShort: "Na sala agora", label: "Ao vivo agora" },
     registered: { definition: "Alunos com vaga garantida nas sessões do período", definitionShort: "Com vaga no período", label: "Vagas garantidas" },
@@ -1025,6 +1049,17 @@ export function webinarMenuEntries(situation: WebinarSituation, permissions: Web
       soon
     };
   });
+}
+
+/**
+ * A acao em lote de um webinario da lista (Arquivar o encerrado ou o cancelado, Desarquivar o arquivado), ou nula
+ * quando ele nao entra na selecao: as mesmas regras do menu "…" (webinarMenuEntries), so para quem publica.
+ */
+export function webinarBulkAction(item: { kind: WebinarKind; situation: WebinarSituation }, permissions: WebinarPermissions): "archive" | "unarchive" | null {
+  const entries = webinarMenuEntries(item.situation, permissions, [], item.kind);
+  const usable = (action: WebinarAction) => entries.some((entry) => entry.action === action && entry.blocked === null && !entry.soon);
+
+  return usable("archive") ? "archive" : usable("unarchive") ? "unarchive" : null;
 }
 
 export type WebinarHeaderButton = {

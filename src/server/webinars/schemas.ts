@@ -247,6 +247,17 @@ export const webinarIdSchema = z.object({
   id: z.uuid({ error: "Webinário inválido." })
 });
 
+/** Quantos webinarios o Arquivar e o Desarquivar em lote levam por vez (a lista mostra 20 por pagina). */
+export const WEBINARS_BULK_MAX = 50;
+
+/** Arquivar ou desarquivar varios de uma vez (a selecao da lista): cada um com a versao lida. */
+export const webinarIdsSchema = z.object({
+  items: z
+    .array(webinarIdSchema)
+    .min(1, { error: "Escolha pelo menos um webinário." })
+    .max(WEBINARS_BULK_MAX, { error: `Escolha no máximo ${WEBINARS_BULK_MAX} webinários por vez.` })
+});
+
 /**
  * Onde o segmento cita o proprio webinario numa regra de lives ("participou desta live" seria um laco: quem entra na
  * sala sai do segmento). Devolve os caminhos das regras, no formato do zod ("root", "items", 0, ...).

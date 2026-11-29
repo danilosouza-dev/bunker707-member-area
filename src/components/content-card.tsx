@@ -4,6 +4,7 @@ import { Bell, ChevronDown, Lock, Play, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import { useRef } from "react";
 import { cardActionClassName } from "@/components/card-action-style";
+import { ContentNoticePill } from "@/components/content-notice-pill";
 import { useNavigationFeedbackRouter } from "@/components/navigation-feedback";
 import { SavedItemButton } from "@/components/saved-item-button";
 import { withAccessPreviewParam } from "@/lib/access-preview";
@@ -91,9 +92,15 @@ export function VerticalCoverCard({ accessPreviewMode, item, onOpenDetails }: Ca
   const releaseNotice = getReleaseRuleNotice(item.releaseRule, item.kind.toLowerCase(), item.releaseState);
   const isReleaseLocked = Boolean(releaseNotice?.isLocked);
   const isLocked = Boolean(item.isLocked || isReleaseLocked);
+  // Liberação "sem data" (Em breve, Em gravação...): a capa fica colorida e o aviso vira um selo no canto, sem
+  // cadeado nem quadro por cima, com ou sem acesso. Continua fechado: o clique abre os detalhes, e quem nao
+  // tem acesso continua vendo o botao de compra.
+  const noticeLabel = releaseNotice?.kind === "no_date" ? releaseNotice.shortLabel : null;
   // Curso vencido sem link de compra: fechado so com a frase (o botao abre os detalhes, nao oferece compra).
   const endedWithoutPurchase = Boolean(item.isLocked && item.accessEndedLabel && !item.purchaseUrl);
-  const actionLabel = endedWithoutPurchase ? "Detalhes" : item.isLocked ? item.purchaseLabel ?? "Comprar" : isReleaseLocked ? "Bloqueado" : "Acessar";
+  // Quem nao tem acesso continua com o botao de compra, mesmo com o aviso "sem data".
+  const defaultActionLabel = item.isLocked ? item.purchaseLabel ?? "Comprar" : noticeLabel ?? (isReleaseLocked ? "Bloqueado" : "Acessar");
+  const actionLabel = endedWithoutPurchase ? "Detalhes" : defaultActionLabel;
   const ActionIcon = endedWithoutPurchase ? Lock : item.status === "Em breve" || isReleaseLocked ? Bell : item.isLocked ? ShoppingCart : Play;
   const actionClass = endedWithoutPurchase
     ? "bg-white/15 text-white hover:bg-white/20"
@@ -102,7 +109,7 @@ export function VerticalCoverCard({ accessPreviewMode, item, onOpenDetails }: Ca
     : isReleaseLocked
       ? "bg-white/15 text-white hover:bg-white/20"
     : "bg-white text-black hover:bg-zinc-200";
-  const imageStateClass = isLocked
+  const imageStateClass = isLocked && !noticeLabel
     ? "grayscale saturate-0 contrast-110 brightness-75 group-hover:grayscale-0 group-hover:saturate-100 group-hover:contrast-100 group-hover:brightness-100"
     : "";
   const contentHref = getContentHref(item, accessPreviewMode);
@@ -228,13 +235,19 @@ export function VerticalCoverCard({ accessPreviewMode, item, onOpenDetails }: Ca
           ) : (
             <div className="absolute inset-0 bg-[linear-gradient(145deg,#27272a_0%,#18181b_48%,#09090b_100%)]" />
           )}
-          {isLocked && hasCover ? (
+          {isLocked && hasCover && !noticeLabel ? (
             <div className="home-cover-card-lock-badge absolute right-3 top-3 z-10 grid h-9 w-9 place-items-center rounded-full bg-black/65 text-white shadow-[0_12px_28px_rgba(0,0,0,0.45)] ring-1 ring-white/10 backdrop-blur-[2px] sm:right-3.5 sm:top-3.5 sm:h-10 sm:w-10">
               <Lock className="h-4 w-4 stroke-[3] sm:h-[1.125rem] sm:w-[1.125rem]" aria-hidden="true" />
               <span className="sr-only">Conteudo bloqueado</span>
             </div>
           ) : null}
-          {isReleaseLocked && hasCover ? (
+          {noticeLabel && hasCover ? (
+            <ContentNoticePill
+              className="pointer-events-none absolute left-3 top-3 z-20 max-w-[calc(100%-1.5rem)] sm:left-3.5 sm:top-3.5 lg:left-4 lg:top-4"
+              label={noticeLabel}
+            />
+          ) : null}
+          {isReleaseLocked && hasCover && !noticeLabel ? (
             <div className="absolute inset-x-3 top-3 z-20 rounded-[8px] border border-white/12 bg-black/72 px-3 py-3 text-center shadow-2xl shadow-black/45 backdrop-blur-sm sm:inset-x-4 sm:top-4">
               <Lock className="mx-auto h-5 w-5 stroke-[3] text-white" />
               <p className="mt-2 text-[11px] font-black leading-tight text-white sm:text-xs">
