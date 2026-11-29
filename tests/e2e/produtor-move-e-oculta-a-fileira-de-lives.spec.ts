@@ -10,7 +10,8 @@ import { createLocalAdminClient } from "../support/local-db.mjs";
 const { titulo } = WEBINARIO_DE_TESTE;
 const PRODUTOR = "tests/e2e/.auth/produtor.json";
 
-test.describe.configure({ mode: "serial" });
+// A home le a Vitrine de um cache (docs/17 §2.3), entao as conferencias da home recarregam ate 90 s (abrirHomeAte).
+test.describe.configure({ mode: "serial", timeout: 150_000 });
 
 test.beforeAll(async () => {
   const db = createLocalAdminClient();
@@ -53,6 +54,36 @@ async function escolherNoMenuDaFileiraDeLives(page: Page, acao: string) {
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 }
 
+/**
+ * Abre a home e recarrega ate ela mostrar o que a Vitrine publicada manda. A home le a Vitrine de um cache
+ * (docs/17 §2.3): publicar pela tela marca o cache como velho, e a primeira visita depois disso ainda pode receber
+ * a ordem anterior, enquanto o servidor busca a nova. Ja o zerarAreaDeMembros mexe direto no banco, sem avisar o
+ * cache, que so se renova sozinho depois de 60 s (o caso da segunda tentativa deste arquivo).
+ */
+async function abrirHomeAte(page: Page, conferir: () => Promise<void>) {
+  await page.goto("/");
+
+  await expect(async () => {
+    try {
+      await conferir();
+    } catch (error) {
+      await page.reload();
+      throw error;
+    }
+  }).toPass({ intervals: [500, 1_000, 2_000, 5_000], timeout: 90_000 });
+}
+
+/** Onde comecam, na home, a fileira Lives e a fileira Minhas compras. */
+async function toposDasFileiras(page: Page) {
+  const lives = page.getByRole("region", { name: "Lives" });
+  await expect(lives.getByRole("link", { name: `Abrir ${titulo}` })).toBeVisible({ timeout: 3_000 });
+
+  return {
+    compras: (await page.getByRole("heading", { name: "Minhas compras" }).boundingBox())!.y,
+    lives: (await lives.boundingBox())!.y
+  };
+}
+
 async function publicarVitrine(page: Page) {
   await page.getByRole("button", { name: "Publicar vitrine" }).click();
   await expect(page.getByText("Vitrine publicada. Os alunos já veem a nova ordem.")).toBeVisible();
@@ -60,13 +91,10 @@ async function publicarVitrine(page: Page) {
 
 test.describe("aluna, antes de a equipe mexer", () => {
   test("a fileira Lives abre a home, acima de Minhas compras", async ({ page }) => {
-    await page.goto("/");
-    const lives = page.getByRole("region", { name: "Lives" });
-    await expect(lives.getByRole("link", { name: `Abrir ${titulo}` })).toBeVisible();
-
-    const topoDasLives = (await lives.boundingBox())!.y;
-    const topoDasCompras = (await page.getByRole("heading", { name: "Minhas compras" }).boundingBox())!.y;
-    expect(topoDasLives).toBeLessThan(topoDasCompras);
+    await abrirHomeAte(page, async () => {
+      const topos = await toposDasFileiras(page);
+      expect(topos.lives).toBeLessThan(topos.compras);
+    });
   });
 });
 
@@ -96,13 +124,10 @@ test.describe("produtor move a fileira", () => {
 
 test.describe("aluna, depois de a fileira descer", () => {
   test("a fileira Lives fica abaixo de Minhas compras", async ({ page }) => {
-    await page.goto("/");
-    const lives = page.getByRole("region", { name: "Lives" });
-    await expect(lives.getByRole("link", { name: `Abrir ${titulo}` })).toBeVisible();
-
-    const topoDasLives = (await lives.boundingBox())!.y;
-    const topoDasCompras = (await page.getByRole("heading", { name: "Minhas compras" }).boundingBox())!.y;
-    expect(topoDasCompras).toBeLessThan(topoDasLives);
+    await abrirHomeAte(page, async () => {
+      const topos = await toposDasFileiras(page);
+      expect(topos.compras).toBeLessThan(topos.lives);
+    });
   });
 });
 
@@ -122,9 +147,10 @@ test.describe("produtor oculta a fileira", () => {
 
 test.describe("aluna, depois de a fileira ser ocultada", () => {
   test("a home fica sem a fileira Lives, e a live continua em /webinarios", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Minhas compras" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Lives" })).toHaveCount(0);
+    await abrirHomeAte(page, async () => {
+      await expect(page.getByRole("heading", { name: "Minhas compras" })).toBeVisible({ timeout: 3_000 });
+      await expect(page.getByRole("region", { name: "Lives" })).toHaveCount(0, { timeout: 1_000 });
+    });
 
     await page.goto("/webinarios");
     await expect(page.getByRole("heading", { level: 3, name: titulo })).toBeVisible();
