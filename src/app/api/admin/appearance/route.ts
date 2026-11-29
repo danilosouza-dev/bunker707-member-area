@@ -89,7 +89,7 @@ export async function PUT(request: Request) {
       schoolIcon: payload.schoolIcon,
       style: payload.style
     });
-    invalidateCatalog({ from: "route" });
+    invalidateCatalog({ from: "admin-route" });
 
     return NextResponse.json({ data });
   } catch (error) {

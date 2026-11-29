@@ -220,6 +220,7 @@ Fileira `Lives` (desde 28/11/2026): a secao de lives da home (o card `Proxima li
 - escola que ja tinha a Vitrine publicada antes desta entrega: a fileira entra ligada e no topo, onde as lives sempre apareceram, e nada muda na home ate a equipe mexer;
 - a fileira nao tem `Excluir` (fora da lista ela voltaria para o topo): para tirar da home, `Ocultar da home`;
 - sem o modulo dos Webinarios na licenca (docs/32), a fileira nao existe na Vitrine nem na home.
+- publicar a Vitrine vale ja na primeira visita do aluno a home (desde 29/11/2026, para qualquer fileira; antes, a primeira visita depois de publicar ainda mostrava a ordem anterior, `docs/17` §2.3).
 
 Produto, modulo ou aula no ar antes de o conteudo ficar pronto (28/11/2026, `docs/17` §1.6.5a): a equipe escolhe a liberacao `Sem data` com o aviso `Em breve`, `Em gravação` ou um texto proprio. O aluno ve o aviso onde veria a data da liberacao (card do produto, selo do card do modulo, linha da aula e sobre o player) e nao abre aquele item; o resto do que ele tem continua aberto.
 

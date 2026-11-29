@@ -937,7 +937,7 @@ test("publicar com a versao certa grava e devolve a versao DESTA gravacao; sem v
   assert.equal(homeSectionsRow(db).updated_at, body.sectionsUpdatedAt);
   assert.deepEqual(homeSectionsRow(db).value, vitrine.slice(0, 2));
   assert.deepEqual(actionStubs.published.map((call) => call.expectedUpdatedAt), [OLD], "a rota repassa a versao para a gravacao");
-  assert.deepEqual(actionStubs.invalidations, [{ from: "route" }]);
+  assert.deepEqual(actionStubs.invalidations, [{ from: "admin-route" }], "a proxima visita do aluno ja le a vitrine publicada");
 
   // Outra tela grava depois; a resposta acima continua sendo a versao velha: o proximo Publicar da 409.
   homeSectionsRow(db).updated_at = NEWER;
