@@ -42,6 +42,17 @@ async function abrirMenuDaFileiraDeLives(page: Page) {
   return itens;
 }
 
+/**
+ * Escolhe uma acao no ⋯ da fileira Lives e espera o menu sumir. Sem a espera, o proximo "abrir o menu" ainda
+ * encontra os itens do menu que esta fechando (a animacao de saida), e o clique seguinte cai num item que some.
+ */
+async function escolherNoMenuDaFileiraDeLives(page: Page, acao: string) {
+  const itens = await abrirMenuDaFileiraDeLives(page);
+
+  await itens.filter({ hasText: acao }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+}
+
 async function publicarVitrine(page: Page) {
   await page.getByRole("button", { name: "Publicar vitrine" }).click();
   await expect(page.getByText("Vitrine publicada. Os alunos já veem a nova ordem.")).toBeVisible();
@@ -68,14 +79,14 @@ test.describe("produtor move a fileira", () => {
     await expect(fileiras(page).first()).toContainText("Automática · Lives · Todos os alunos");
     await expect(fileiras(page).first()).toContainText("Visível");
 
-    let itens = await abrirMenuDaFileiraDeLives(page);
+    const itens = await abrirMenuDaFileiraDeLives(page);
     await expect(itens.filter({ hasText: "Ocultar da home" })).toBeVisible();
     await expect(itens.filter({ hasText: "Excluir" })).toHaveCount(0);
     await itens.filter({ hasText: "Mover para baixo" }).click();
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
     await expect(fileiras(page).nth(1)).toContainText("Lives");
 
-    itens = await abrirMenuDaFileiraDeLives(page);
-    await itens.filter({ hasText: "Mover para baixo" }).click();
+    await escolherNoMenuDaFileiraDeLives(page, "Mover para baixo");
     await expect(fileiras(page).nth(2)).toContainText("Lives");
     await expect(fileiras(page).nth(1)).toContainText("Minhas compras");
 
@@ -102,8 +113,7 @@ test.describe("produtor oculta a fileira", () => {
     await page.goto("/admin/area-de-membros");
     await expect(fileiras(page).nth(2)).toContainText("Lives");
 
-    const itens = await abrirMenuDaFileiraDeLives(page);
-    await itens.filter({ hasText: "Ocultar da home" }).click();
+    await escolherNoMenuDaFileiraDeLives(page, "Ocultar da home");
     await expect(fileiras(page).nth(2)).toContainText("Oculta");
 
     await publicarVitrine(page);
