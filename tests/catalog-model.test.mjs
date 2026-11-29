@@ -219,9 +219,10 @@ test("cor do produto: gravada quando valida, senao estavel pelo id", () => {
   assert.equal(Object.values(model.PRODUCT_ACCENTS).some((hex) => /e50914/i.test(hex)), false, "nunca o vermelho da marca");
 });
 
-test("cache do catalogo: updateTag em Server Action, revalidateTag 'max' fora dela", () => {
+test("cache do catalogo: updateTag em Server Action, sem conteudo velho na rota da tela, 'max' em job e webhook", () => {
   assert.equal(CATALOG_TAG, "catalog");
   assert.deepEqual(planCatalogInvalidation("action"), { api: "updateTag", tag: "catalog" });
+  assert.deepEqual(planCatalogInvalidation("admin-route"), { api: "revalidateTag", profile: { expire: 0 }, tag: "catalog" });
   assert.deepEqual(planCatalogInvalidation("route"), { api: "revalidateTag", profile: "max", tag: "catalog" });
   assert.throws(() => planCatalogInvalidation("job"), /desconhecida/);
 });

@@ -28,7 +28,7 @@ Before making product, UX, architecture, or implementation decisions, read the r
 - `docs/12-design-system-bunker707.md`
 - `docs/13-padroes-engenharia.md`
 - `docs/16-auditoria-tecnica-2026-10-01.md`
-- `docs/17-admin-produtor-redesign.md` (proposta de reconstrucao da area do produtor; vale para qualquer trabalho em `/admin`)
+- `docs/17-admin-produtor-redesign.md` (proposta de reconstrucao da area do produtor; vale para qualquer trabalho em `/admin`; desde 28/11/2026, a fileira Lives da home e uma fileira da Vitrine, que a equipe oculta, mostra e move como as outras)
 - `docs/18-padrao-de-testes.md` (padrao de testes, dados de teste e rotina: toda PR de funcionalidade ou correcao traz teste de comportamento)
 - `docs/19-infra-hetzner-e-email.md` (infra propria na Hetzner, custos verificados, e-mail transacional no Resend e cronograma; vale para qualquer trabalho de deploy, e-mail ou infra)
 - `docs/20-runbook-hetzner.md` (servidor proprio na Hetzner: `infra/`, Dockerfile, deploy, backup, incidentes; nada cobrado e criado sem ok do produtor no chat; desde 26/11/2026, o §8D: `PROVEDOR=netcup` com os servidores fixos na netcup, o gravador por hora na Vultr e o backup no Cloudflare R2; desde 27/11/2026, o §8E: na Hetzner o backup vai para o Storage Box e para o R2, nos dois)

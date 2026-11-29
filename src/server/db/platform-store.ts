@@ -39,7 +39,7 @@ import { readLicensesMenuVisible } from "@/server/licensing/interno/student";
 import { activityDeltaOf, type ActivityDelta } from "@/server/progress/activity-delta";
 import { recordStudentActivity } from "@/server/progress/student-activity";
 import { readPlatformSetting, updatePlatformSettingLatest, writePlatformSettingGuarded } from "@/server/member-area/settings-store";
-import { homeRowViewerOf, isHomeRowVisibleTo, pruneHomeSectionRefs } from "@/server/storefront/model";
+import { defaultLivesSection, ensureLivesSection, homeRowViewerOf, isHomeRowVisibleTo, isLivesSection, pruneHomeSectionRefs } from "@/server/storefront/model";
 import type {
   AdminAIAgent,
   AdminBlockedWordRule,
@@ -431,6 +431,7 @@ function normalizeHomeSectionConfigs(value: unknown): HomeSectionConfig[] {
     "entitlement_products",
     "sellable_products",
     "upcoming_products",
+    "lives",
     "manual",
     "selected_content_structure"
   ]);
@@ -1713,6 +1714,8 @@ function getDefaultHomeSectionConfigs(database: PlatformDatabase): HomeSectionCo
     }] : []);
 
   return normalizeHomeSectionOrder([
+    // A fileira "Lives" abre a ordem padrao, no topo, onde a home sempre mostrou as lives (docs/30 §1.1).
+    { ...defaultLivesSection(), order: -1 },
     {
       contentSource: "recent_lessons",
       id: "continue-watching",
@@ -1766,9 +1769,13 @@ function getDefaultHomeSectionConfigs(database: PlatformDatabase): HomeSectionCo
   ]);
 }
 
+/**
+ * As fileiras que a home segue. Vitrine gravada antes de a fileira "Lives" existir (sem ela na lista): a fileira
+ * entra ligada e no topo, como a home sempre mostrou (ensureLivesSection), ate a equipe mexer nela na Vitrine.
+ */
 function getPublishedHomeSectionConfigs(database: PlatformDatabase) {
   return database.homeSectionsConfigured
-    ? normalizeHomeSectionOrder(database.homeSectionConfigs)
+    ? ensureLivesSection(normalizeHomeSectionOrder(database.homeSectionConfigs))
     : getDefaultHomeSectionConfigs(database);
 }
 
@@ -1908,6 +1915,20 @@ function resolveConfiguredHomeRows(
   return normalizeHomeSectionOrder(sections).flatMap<HomeRow>((section) => {
     if (!section.isActive || !isHomeRowVisibleTo(section.visibility, viewer)) {
       return [];
+    }
+
+    // A fileira "Lives" so marca o lugar na ordem: a pagina inicial desenha nela o card da live ou do replay que o
+    // aluno pode ver (src/server/webinars/student-queries.ts decide; aqui nada de webinario e lido).
+    if (isLivesSection(section)) {
+      return [{
+        id: section.id,
+        items: [],
+        layout: section.layout,
+        sectionId: section.id,
+        title: section.title,
+        variant: "lives" as const,
+        visibility: section.visibility
+      }];
     }
 
     if (section.sectionType === "content_structure") {
@@ -2310,7 +2331,8 @@ function hasOpenAccessToAny(database: PlatformDatabase, user: SessionUser | unde
 export async function getHomePageData(accessPreviewMode?: AccessPreviewMode, user?: SessionUser | string) {
   const database = await readDatabaseForUser(user);
   const release = createMemberReleaseContext(database, user, accessPreviewMode);
-  const homeRows = getHomeRows(database, accessPreviewMode, user).filter((row) => row.items.length > 0)
+  // Fileira sem itens para este aluno nao aparece; a "Lives" fica (so o lugar: a pagina decide se ha card nela).
+  const homeRows = getHomeRows(database, accessPreviewMode, user).filter((row) => row.variant === "lives" || row.items.length > 0)
     .map((row) => applyMemberReleaseToHomeRow(release, row));
 
   const modalStructures = getHomeModalStructures(database, homeRows, accessPreviewMode, user, release);
@@ -2774,8 +2796,9 @@ export async function publishHomeSections(configs: HomeSectionConfig[], options:
     console.error("[vitrine] carimbo updatedAt", error);
   }
 
-  // A Vitrine (admin) relê o que ficou gravado para alinhar o rascunho com o banco.
-  return { homeSectionConfigs: getPublishedHomeSectionConfigs(database), homeSectionsUpdatedAt: database.homeSectionsUpdatedAt };
+  // A Vitrine (admin) recebe o que ficou gravado para alinhar o rascunho com o banco (a lista como foi gravada, sem
+  // a fileira "Lives" posta na leitura: sem o modulo dos Webinarios ela nao existe na Vitrine).
+  return { homeSectionConfigs: normalized, homeSectionsUpdatedAt: database.homeSectionsUpdatedAt };
 }
 
 async function persistAppearanceImage(value: string, ownerPath: string, context: string) {

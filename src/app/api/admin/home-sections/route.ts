@@ -45,7 +45,8 @@ export async function PUT(request: Request) {
     }
 
     const data = await publishHomeSections(payload.sections, { expectedUpdatedAt });
-    invalidateCatalog({ from: "route" });
+    // Pela tela, a proxima visita do aluno a home ja le a ordem publicada (cache-policy, "admin-route").
+    invalidateCatalog({ from: "admin-route" });
     return NextResponse.json({ data, sectionsUpdatedAt: data.homeSectionsUpdatedAt ?? null });
   } catch (error) {
     return jsonRouteError(error, "Nao foi possivel publicar a Home.");

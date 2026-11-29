@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import {
   VISIBILITY_LABELS,
   areSectionsEqual,
+  canDeleteSection,
   canDuplicateSection,
   describeSection,
   describeSectionCleanup,
@@ -211,7 +212,10 @@ function SectionRow({ canEdit, index, isLast, onDelete, onDuplicate, onMove, onO
               label: section.isActive ? "Ocultar da home" : "Mostrar na home",
               onSelect: onToggle
             },
-            { destructive: true, icon: <Trash2 className="size-4" />, label: "Excluir", onSelect: onDelete, separated: true }
+            // A fileira "Lives" nao tem Excluir: ela se oculta (fora da lista, voltaria para o topo da home).
+            ...(canDeleteSection(section)
+              ? [{ destructive: true, icon: <Trash2 className="size-4" />, label: "Excluir", onSelect: onDelete, separated: true }]
+              : [])
           ]}
           label={`Ações de ${section.title}`}
         />
@@ -368,7 +372,7 @@ export function VitrineEditor({ canEdit, data }: VitrineEditorProps) {
     const index = ordered.findIndex((section) => section.id === sectionId);
     const removed = ordered[index];
 
-    if (!removed) {
+    if (!removed || !canDeleteSection(removed)) {
       return;
     }
 

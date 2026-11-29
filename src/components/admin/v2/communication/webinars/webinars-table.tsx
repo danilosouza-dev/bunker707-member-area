@@ -3,19 +3,26 @@
 import { CalendarClock } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { canOptimizeImageSrc } from "@/lib/image-hosts";
-import { WEBINAR_ADMIN_COPY, webinarAdminHref, webinarRowShortcut, type WebinarPermissions } from "@/server/webinars/editor-model";
+import { cn } from "@/lib/utils";
+import { WEBINAR_ADMIN_COPY, webinarAdminHref, webinarBulkAction, webinarRowShortcut, type WebinarPermissions } from "@/server/webinars/editor-model";
 import type { WebinarListItem } from "@/server/webinars/queries";
-import { DataTable, type DataTableColumn } from "../../data-table";
+import { DataTable, type DataTableColumn, type DataTableLeading } from "../../data-table";
 import { EMPTY_VALUE } from "../../format";
 import { StatusChip } from "../../status-chip";
+import { selectionCheckboxClass } from "../../students/student-selection";
+import { WebinarBulkBar, type WebinarBulkItem } from "./webinar-bulk-bar";
 import { WebinarActionIcon, WebinarRowMenu, useWebinarActions, type WebinarActionTarget } from "./webinar-row-menu";
 
 // Tabela de Webinários (docs/30 §2.1): capa pequena (2:3, como a do produto), titulo e tipo, data e hora (Sao
 // Paulo) da proxima sessao, situacao, vagas garantidas, presentes (pico das curvas congeladas; "—" sem sessao
 // encerrada) e quem criou. A linha inteira abre o editor; o menu "…" com as acoes da situacao e o atalho da Live ao
 // vivo (Abrir a sala na agendada, Abrir o console na em andamento; webinarRowShortcut) ficam por cima do link. No
-// celular vira um cartao por webinario com o menu no canto.
+// celular vira um cartao por webinario com o menu no canto. Quem publica marca varios (a caixa antes da capa, so no
+// encerrado, no cancelado e no arquivado; no celular, ao lado do menu) e arquiva ou desarquiva de uma vez pela barra
+// do rodape (WebinarBulkBar, 28/11/2026). A selecao vale para a pagina que esta na tela.
 
 export function toWebinarActionTarget(item: WebinarListItem): WebinarActionTarget {
   return {
@@ -52,11 +59,64 @@ const integer = new Intl.NumberFormat("pt-BR");
 export function WebinarsTable({ items, permissions }: { items: readonly WebinarListItem[]; permissions: WebinarPermissions }) {
   const { busyKey, confirmDialog, errorBanner, request } = useWebinarActions({ permissions });
   const copy = WEBINAR_ADMIN_COPY.list.columns;
+  const bulkCopy = WEBINAR_ADMIN_COPY.bulk;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  // Quem entra na selecao: as mesmas regras do menu "…". O que saiu da pagina (outra pagina, outro filtro, a lista
+  // relida) sai da selecao sozinho, porque so conta o que esta na tela.
+  const bulkItems: WebinarBulkItem[] = items.flatMap((item) => {
+    const action = webinarBulkAction(item, permissions);
+    return action ? [{ action, id: item.id, title: item.title, updatedAt: item.updatedAt }] : [];
+  });
+  const bulkIds = new Set(bulkItems.map((item) => item.id));
+  const selectedItems = bulkItems.filter((item) => selected.has(item.id));
+  const allSelected = bulkItems.length > 0 && selectedItems.length === bulkItems.length;
+
+  function setMany(ids: readonly string[], on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (on) {
+          next.add(id);
+        } else {
+          next.delete(id);
+        }
+      }
+      return next;
+    });
+  }
+
+  const leading: DataTableLeading<WebinarListItem> | undefined =
+    bulkItems.length > 0
+      ? {
+          cell: (item) =>
+            bulkIds.has(item.id) ? (
+              <span className="flex min-h-11 items-center">
+                <Checkbox
+                  aria-label={bulkCopy.selectRow(item.title)}
+                  checked={selected.has(item.id)}
+                  className={selectionCheckboxClass}
+                  onCheckedChange={(next) => setMany([item.id], next === true)}
+                />
+              </span>
+            ) : null,
+          // No cartao do celular, ao lado do menu "…" (que fica no canto).
+          className: "max-md:right-12",
+          header: (
+            <Checkbox
+              aria-label={bulkCopy.selectPage}
+              checked={allSelected}
+              className={selectionCheckboxClass}
+              indeterminate={!allSelected && selectedItems.length > 0}
+              onCheckedChange={(next) => setMany(bulkItems.map((item) => item.id), next === true)}
+            />
+          )
+        }
+      : undefined;
 
   const columns: DataTableColumn<WebinarListItem>[] = [
     {
       cell: (item) => (
-        <span className="flex min-w-0 items-center gap-3 py-1 max-md:pr-10">
+        <span className={cn("flex min-w-0 items-center gap-3 py-1 max-md:pr-10", leading && "max-md:pr-20")}>
           <WebinarThumb coverUrl={item.coverUrl} />
           <span className="block min-w-0 max-w-[300px]">
             <span className="block truncate font-medium text-[var(--text-primary)]">{item.title}</span>
@@ -145,9 +205,11 @@ export function WebinarsTable({ items, permissions }: { items: readonly WebinarL
         columns={columns}
         getRowHref={(item) => webinarAdminHref(item.id)}
         getRowKey={(item) => item.id}
+        leading={leading}
         mobile="cards"
         rows={items}
       />
+      <WebinarBulkBar items={selectedItems} onClear={() => setSelected(new Set())} onDone={(ids) => setMany(ids, false)} />
       {confirmDialog}
     </div>
   );

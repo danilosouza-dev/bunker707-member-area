@@ -20,7 +20,7 @@ const { readPlatformSetting } = await import("../../src/server/member-area/setti
 const homeSectionsRoute = await import("../../src/app/api/admin/home-sections/route.ts");
 const appearanceRoute = await import("../../src/app/api/admin/appearance/route.ts");
 const { getAppShellData, getHomePageData } = await import("../../src/server/db/platform-store.ts");
-const { getStorefrontBrand } = await import("../../src/server/storefront/queries.ts");
+const { getStorefrontBrand, getStorefrontEditorData } = await import("../../src/server/storefront/queries.ts");
 
 // "branding" nao vem da semente: ausente = logo, icone da escola e estilo padrao.
 const CHAVES = ["branding", "hero", "homeSections", "loginPage"];
@@ -154,7 +154,9 @@ test("Quem pode ver vale para quem entra de verdade, nao so no ver como da equip
   const publicada = await publicarFileiras(produtor, { expectedUpdatedAt: null, sections: fileiras });
   assert.equal(publicada.status, 200, JSON.stringify(await publicada.json()));
 
-  const titulos = async (modo, user) => (await getHomePageData(modo, user)).homeRows.map((row) => row.title).sort();
+  // A fileira Lives (para todos os alunos, no topo) tem o teste dela logo abaixo; aqui, so as tres fileiras manuais.
+  const titulos = async (modo, user) =>
+    (await getHomePageData(modo, user)).homeRows.filter((row) => row.variant !== "lives").map((row) => row.title).sort();
   const todas = ["Para todos os alunos", "Só para quem ainda não comprou", "Só para quem já comprou"];
 
   // A aluna tem dois cursos comprados; o aluno sem acesso nunca comprou nada (a mesma escola de teste).
@@ -165,6 +167,55 @@ test("Quem pode ver vale para quem entra de verdade, nao so no ver como da equip
   assert.deepEqual(await titulos("producer", produtor), todas);
   assert.deepEqual(await titulos("student_with_access", produtor), ["Para todos os alunos", "Só para quem já comprou"]);
   assert.deepEqual(await titulos("student_without_access", produtor), ["Para todos os alunos", "Só para quem ainda não comprou"]);
+});
+
+test("fileira Lives: nasce no topo para quem ja tinha a Vitrine publicada; a equipe move, oculta e escolhe quem ve, e a home obedece", async () => {
+  await limparConfiguracoesDeTeste(db, ["homeSections"]);
+  const naHome = async (user) =>
+    (await getHomePageData(undefined, user)).homeRows.map((row) => (row.variant === "lives" ? `[Lives] ${row.title}` : row.title));
+  const compras = secao("my-purchases", "Minhas compras", "content_carousel", "entitlement_products", "vertical", 0, "students");
+  const venda = secao("showcase", "Produtos a venda", "content_carousel", "sellable_products", "vertical", 1);
+
+  // Vitrine publicada sem a fileira (como a de uma escola de antes desta entrega): nada muda sozinho na home.
+  const antiga = await publicarFileiras(produtor, { expectedUpdatedAt: null, sections: [compras, venda] });
+  let corpo = await antiga.json();
+  assert.equal(antiga.status, 200, JSON.stringify(corpo));
+  assert.deepEqual(await naHome(aluna), ["[Lives] Lives", "Minhas compras", "Produtos a venda"], "Lives segue no topo");
+
+  // A equipe ve a fileira na lista da Vitrine, no topo e ligada, e a move para o fim.
+  actAs(produtor);
+  const vitrine = await getStorefrontEditorData();
+  assert.deepEqual(vitrine.sections.map((section) => [section.title, section.isActive]), [["Lives", true], ["Minhas compras", true], ["Produtos a venda", true]]);
+  const lives = vitrine.sections[0];
+  const noFim = [{ ...compras, order: 0 }, { ...venda, order: 1 }, { ...lives, order: 2 }];
+  const movida = await publicarFileiras(produtor, { expectedUpdatedAt: vitrine.sectionsUpdatedAt, sections: noFim });
+  corpo = await movida.json();
+  assert.equal(movida.status, 200, JSON.stringify(corpo));
+  assert.deepEqual(corpo.data.homeSectionConfigs.map((section) => section.title), ["Minhas compras", "Produtos a venda", "Lives"], "gravada onde a equipe pos");
+  assert.deepEqual(await naHome(aluna), ["Minhas compras", "Produtos a venda", "[Lives] Lives"]);
+
+  // Quem pode ver: so quem ainda nao comprou. A aluna (dois cursos comprados) deixa de ver; o aluno sem compra ve.
+  const soQuemNaoComprou = noFim.map((section) => (section.id === lives.id ? { ...section, title: "Encontros ao vivo", visibility: "non_students" } : section));
+  const restrita = await publicarFileiras(produtor, { expectedUpdatedAt: corpo.sectionsUpdatedAt, sections: soQuemNaoComprou });
+  corpo = await restrita.json();
+  assert.equal(restrita.status, 200, JSON.stringify(corpo));
+  assert.deepEqual(await naHome(aluna), ["Minhas compras", "Produtos a venda"]);
+  assert.deepEqual(await naHome(alunoSemAcesso), ["Produtos a venda", "[Lives] Encontros ao vivo"]);
+
+  // Ocultar: sai da home de todos e fica guardada na Vitrine, oculta, no mesmo lugar (nao volta para o topo).
+  const oculta = soQuemNaoComprou.map((section) => (section.id === lives.id ? { ...section, isActive: false, visibility: "all" } : section));
+  const escondida = await publicarFileiras(produtor, { expectedUpdatedAt: corpo.sectionsUpdatedAt, sections: oculta });
+  corpo = await escondida.json();
+  assert.equal(escondida.status, 200, JSON.stringify(corpo));
+  assert.deepEqual(await naHome(aluna), ["Minhas compras", "Produtos a venda"]);
+  assert.deepEqual(await naHome(alunoSemAcesso), ["Produtos a venda"]);
+  actAs(produtor);
+  const depois = await getStorefrontEditorData();
+  assert.deepEqual(depois.sections.map((section) => [section.title, section.isActive]), [["Minhas compras", true], ["Produtos a venda", true], ["Encontros ao vivo", false]]);
+
+  // Duas fileiras Lives nao passam: como toda fileira automatica, ela aparece uma vez so.
+  const repetida = await publicarFileiras(produtor, { expectedUpdatedAt: corpo.sectionsUpdatedAt, sections: [...oculta, { ...lives, id: "lives-2", order: 3 }] });
+  assert.ok(repetida.status >= 400, `fileira Lives repetida e recusada: ${repetida.status}`);
 });
 
 test("tela de entrar: a frase publicada pelo produtor aparece para quem vai entrar; versao velha e 409", async () => {

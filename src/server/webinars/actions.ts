@@ -45,6 +45,7 @@ import {
   saveWebinarSchema,
   webinarDraftSchema,
   webinarIdSchema,
+  webinarIdsSchema,
   type SaveWebinarInput
 } from "./schemas";
 import {
@@ -710,70 +711,142 @@ export async function deleteWebinar(input: { expectedUpdatedAt?: string; id: str
  */
 export async function archiveWebinar(input: { expectedUpdatedAt?: string; id: string }): Promise<ActionResult<{ id: string; situation: "archived"; updatedAt: string }>> {
   return runWebinarAction("messaging.publish", "dever_legal", webinarIdSchema, input, async ({ input: data, user }) => {
-    const db = webinarsDb();
-    const now = new Date();
-    const row = await requireWebinarRow(db, data.id);
-    const webinar = webinarFromRow(row);
-    const sessionRows = await listSessionRows(db, [row.id]);
-    // A mesma conta da lista e do editor (queries.ts): sem as sessoes do "Comeca quando voce entra".
-    const situation = webinarSituation(webinar, sessionRows.filter((sessionRow) => !isJitSession(sessionRow)).map(sessionFromRow), now.getTime());
+    const saved = await archiveOne(webinarsDb(), data, user.id, new Date());
 
-    if (row.status !== "published" || (situation !== "ended" && situation !== "cancelled")) {
-      throw new WebinarError(ONLY_FINISHED_ARCHIVES, 409);
-    }
-
-    // O encerrado que ainda atende pelo "Comeca quando voce entra" (ligado, ou com uma sessao dele em aberto, que o tick
-    // deixaria presa: ele so mexe no publicado) nao se arquiva. O cancelado ja teve as sessoes canceladas no Cancelar.
-    if (situation === "ended") {
-      const jitOpen = sessionRows.some((sessionRow) => isJitSession(sessionRow) && (sessionRow.status === "scheduled" || sessionRow.status === "waiting" || sessionRow.status === "live"));
-
-      if (jitOpen || jitActive(webinar.kind, await jitSettingsFor(db, row.id, webinar.kind))) {
-        throw new WebinarError(JIT_BLOCKS_ARCHIVE, 422);
-      }
-    }
-
-    assertSameVersion(row, data.expectedUpdatedAt);
-    const saved = await updateWebinarRow(db, row.id, { status: "archived" }, { expectedStatuses: ["published"], expectedUpdatedAt: row.updated_at });
-
-    await recordAudit(db, {
-      action: "webinar.archived",
-      actorId: user.id,
-      entityId: row.id,
-      entityType: "webinar",
-      metadata: { kind: row.kind, situation }
-    });
-    revalidateWebinars(row.id);
-
-    return { id: saved.id, situation: "archived", updatedAt: saved.updated_at };
+    revalidateWebinars(saved.id);
+    return saved;
   });
+}
+
+async function archiveOne(db: WebinarsDb, data: { expectedUpdatedAt?: string; id: string }, actorId: string, now: Date, bulk = false) {
+  const row = await requireWebinarRow(db, data.id);
+  const webinar = webinarFromRow(row);
+  const sessionRows = await listSessionRows(db, [row.id]);
+  // A mesma conta da lista e do editor (queries.ts): sem as sessoes do "Comeca quando voce entra".
+  const situation = webinarSituation(webinar, sessionRows.filter((sessionRow) => !isJitSession(sessionRow)).map(sessionFromRow), now.getTime());
+
+  if (row.status !== "published" || (situation !== "ended" && situation !== "cancelled")) {
+    throw new WebinarError(ONLY_FINISHED_ARCHIVES, 409);
+  }
+
+  // O encerrado que ainda atende pelo "Comeca quando voce entra" (ligado, ou com uma sessao dele em aberto, que o tick
+  // deixaria presa: ele so mexe no publicado) nao se arquiva. O cancelado ja teve as sessoes canceladas no Cancelar.
+  if (situation === "ended") {
+    const jitOpen = sessionRows.some((sessionRow) => isJitSession(sessionRow) && (sessionRow.status === "scheduled" || sessionRow.status === "waiting" || sessionRow.status === "live"));
+
+    if (jitOpen || jitActive(webinar.kind, await jitSettingsFor(db, row.id, webinar.kind))) {
+      throw new WebinarError(JIT_BLOCKS_ARCHIVE, 422);
+    }
+  }
+
+  assertSameVersion(row, data.expectedUpdatedAt);
+  const saved = await updateWebinarRow(db, row.id, { status: "archived" }, { expectedStatuses: ["published"], expectedUpdatedAt: row.updated_at });
+
+  await recordAudit(db, {
+    action: "webinar.archived",
+    actorId,
+    entityId: row.id,
+    entityType: "webinar",
+    metadata: bulk ? { bulk: true, kind: row.kind, situation } : { kind: row.kind, situation }
+  });
+
+  return { id: saved.id, situation: "archived" as const, updatedAt: saved.updated_at };
 }
 
 /** [messaging.publish] Desarquiva: o webinario volta a ser publicado (encerrado ou cancelado, como era) e a lista o mostra de novo. */
 export async function unarchiveWebinar(input: { expectedUpdatedAt?: string; id: string }): Promise<ActionResult<{ id: string; situation: WebinarSituation; updatedAt: string }>> {
   return runWebinarAction("messaging.publish", "conteudo", webinarIdSchema, input, async ({ input: data, user }) => {
-    const db = webinarsDb();
-    const now = new Date();
-    const row = await requireWebinarRow(db, data.id);
+    const saved = await unarchiveOne(webinarsDb(), data, user.id, new Date());
 
-    if (row.status !== "archived") {
-      throw new WebinarError(NOT_ARCHIVED_MESSAGE, 409);
+    revalidateWebinars(saved.id);
+    return saved;
+  });
+}
+
+async function unarchiveOne(db: WebinarsDb, data: { expectedUpdatedAt?: string; id: string }, actorId: string, now: Date, bulk = false) {
+  const row = await requireWebinarRow(db, data.id);
+
+  if (row.status !== "archived") {
+    throw new WebinarError(NOT_ARCHIVED_MESSAGE, 409);
+  }
+
+  assertSameVersion(row, data.expectedUpdatedAt);
+  const saved = await updateWebinarRow(db, row.id, { status: "published" }, { expectedStatuses: ["archived"], expectedUpdatedAt: row.updated_at });
+  // A situacao como a lista e o editor a contam: sem as sessoes do "Comeca quando voce entra".
+  const sessions = (await listSessionRows(db, [row.id])).filter((sessionRow) => !isJitSession(sessionRow)).map(sessionFromRow);
+
+  await recordAudit(db, {
+    action: "webinar.unarchived",
+    actorId,
+    entityId: row.id,
+    entityType: "webinar",
+    metadata: bulk ? { bulk: true, kind: row.kind } : { kind: row.kind }
+  });
+
+  return { id: saved.id, situation: webinarSituation(webinarFromRow(saved), sessions, now.getTime()), updatedAt: saved.updated_at };
+}
+
+export type BulkWebinarResult = {
+  /** Os que mudaram, na ordem pedida. */
+  done: { id: string; updatedAt: string }[];
+  /** Os que ficaram como estavam, com o motivo (o mesmo do Arquivar ou Desarquivar de um so). */
+  failed: { error: string; id: string; status: number }[];
+};
+
+/**
+ * Arquivar ou desarquivar varios da selecao da lista (pedido do produtor de 28/11/2026): cada webinario passa pelas
+ * mesmas regras e pela mesma auditoria do de um so, um por vez. O que nao pode (a live agendada, a versao que mudou em
+ * outra tela, o que ja saiu) fica de fora com o motivo e nao para os outros; um erro inesperado para a rodada, e o que
+ * ja mudou continua mudado (a tela relê a lista).
+ */
+async function runBulk(items: readonly { expectedUpdatedAt?: string; id: string }[], one: (data: { expectedUpdatedAt?: string; id: string }, now: Date) => Promise<{ id: string; updatedAt: string }>): Promise<BulkWebinarResult> {
+  const result: BulkWebinarResult = { done: [], failed: [] };
+  const seen = new Set<string>();
+  const now = new Date();
+
+  try {
+    for (const item of items) {
+      if (seen.has(item.id)) {
+        continue;
+      }
+
+      seen.add(item.id);
+
+      try {
+        const saved = await one(item, now);
+        result.done.push({ id: saved.id, updatedAt: saved.updatedAt });
+      } catch (error) {
+        if (!(error instanceof WebinarError)) {
+          throw error;
+        }
+
+        result.failed.push({ error: error.message, id: item.id, status: error.status });
+      }
     }
+  } finally {
+    if (result.done.length > 0) {
+      revalidateWebinars();
+    }
+  }
 
-    assertSameVersion(row, data.expectedUpdatedAt);
-    const saved = await updateWebinarRow(db, row.id, { status: "published" }, { expectedStatuses: ["archived"], expectedUpdatedAt: row.updated_at });
-    // A situacao como a lista e o editor a contam: sem as sessoes do "Comeca quando voce entra".
-    const sessions = (await listSessionRows(db, [row.id])).filter((sessionRow) => !isJitSession(sessionRow)).map(sessionFromRow);
+  return result;
+}
 
-    await recordAudit(db, {
-      action: "webinar.unarchived",
-      actorId: user.id,
-      entityId: row.id,
-      entityType: "webinar",
-      metadata: { kind: row.kind }
-    });
-    revalidateWebinars(row.id);
+/** [messaging.publish] Arquiva varios webinarios encerrados ou cancelados de uma vez (a selecao da lista). */
+export async function archiveWebinars(input: { items: { expectedUpdatedAt?: string; id: string }[] }): Promise<ActionResult<BulkWebinarResult>> {
+  return runWebinarAction("messaging.publish", "dever_legal", webinarIdsSchema, input, async ({ input: data, user }) => {
+    const db = webinarsDb();
 
-    return { id: saved.id, situation: webinarSituation(webinarFromRow(saved), sessions, now.getTime()), updatedAt: saved.updated_at };
+    return runBulk(data.items, (item, now) => archiveOne(db, item, user.id, now, true));
+  });
+}
+
+/** [messaging.publish] Desarquiva varios webinarios de uma vez (a selecao da lista no filtro Arquivado). */
+export async function unarchiveWebinars(input: { items: { expectedUpdatedAt?: string; id: string }[] }): Promise<ActionResult<BulkWebinarResult>> {
+  return runWebinarAction("messaging.publish", "conteudo", webinarIdsSchema, input, async ({ input: data, user }) => {
+    const db = webinarsDb();
+
+    return runBulk(data.items, (item, now) => unarchiveOne(db, item, user.id, now, true));
   });
 }
 
