@@ -32,6 +32,15 @@ export function isGuestUser(user: { app_metadata?: unknown } | null | undefined)
 }
 
 /**
+ * A tela de entrar so sai sozinha com a sessao de aluno ou equipe guardada no navegador. A do convidado fica: ele abre
+ * o login para entrar com a conta de aluno, e sair com ela ia para a home, que o proxy devolve ao webinario dele (o
+ * aluno que entrou numa live pelo link aberto nao conseguia mais abrir o login, 30/11/2026).
+ */
+export function sessionLeavesLogin(user: { app_metadata?: unknown } | null | undefined): boolean {
+  return Boolean(user) && !isGuestUser(user);
+}
+
+/**
  * As paginas que o convidado abre: a do webinario, a sala e o formulario (de qualquer webinario: a pagina confere o
  * acesso, e o convidado de outro webinario recebe o "nao encontrado"), o login (para entrar com uma conta de aluno) e
  * os retornos do Auth. O resto manda para a pagina do webinario dele.
