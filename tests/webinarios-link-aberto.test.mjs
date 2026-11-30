@@ -438,3 +438,22 @@ test("a pagina do formulario monta o cartao so do webinario publicado com o link
     assert.equal(await guests.loadOpenLinkWebinar(scriptedDb(() => ({ data: webinarRow(fechado), error: null })), "live-de-agentes"), null);
   }
 });
+
+test("o login nao manda embora a sessao do convidado: ele abre a tela para entrar com a conta de aluno (30/11/2026)", async () => {
+  // Visto em producao: o aluno que tinha entrado numa live pelo link aberto abria /login e caia na pagina da live. A
+  // tela lia a sessao do convidado no navegador, ia para a home, e o proxy devolvia ao webinario dele.
+  const guestAccount = await import("../src/lib/auth/guest-account.ts");
+  const convidado = { app_metadata: { webinar_guest: { slug: "live-de-agentes", webinar_id: WEBINAR } } };
+
+  assert.equal(guestAccount.sessionLeavesLogin(convidado), false);
+  assert.equal(guestAccount.sessionLeavesLogin({ app_metadata: { provider: "email" } }), true);
+  assert.equal(guestAccount.sessionLeavesLogin({ app_metadata: {} }), true);
+  assert.equal(guestAccount.sessionLeavesLogin(null), false);
+  // O login segue aberto para o convidado no proxy (a pagina mostra o formulario: getAuthenticatedUser o trata como sem sessao).
+  assert.equal(guestAccount.guestAllowedPath("/login"), true);
+
+  // A tela de entrar confere as duas leituras da sessao do navegador: a de quando abre e a que muda depois.
+  const login = readFileSync(new URL("../src/components/login-experience.tsx", import.meta.url), "utf8");
+  assert.match(login, /!data\.session\?\.user \|\| !sessionLeavesLogin\(data\.session\.user\)/);
+  assert.match(login, /!session\?\.user \|\| !sessionLeavesLogin\(session\.user\)/);
+});
