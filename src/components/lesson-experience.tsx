@@ -38,7 +38,7 @@ import {
   Volume2,
   VolumeX
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { SavedItemButton } from "@/components/saved-item-button";
 import { LessonAiTutor } from "@/components/lesson-ai-tutor";
 import { LessonCommentComposer } from "@/components/lesson/lesson-comment-composer";
@@ -102,7 +102,7 @@ import type {
   MemberReleaseState
 } from "@/lib/platform-types";
 import { getSafeEmbedUrl, getSafeExternalMediaUrl } from "@/lib/video-embed";
-import { getYouTubeEmbedFrameGeometry, getYouTubeEmbedFrameStyle } from "@/lib/youtube-embed-sizing";
+import { getPageYouTubeEmbedShrinkMode, getYouTubeEmbedFrameGeometry, getYouTubeEmbedFrameStyle, type YouTubeEmbedShrinkMode } from "@/lib/youtube-embed-sizing";
 import {
   getNextReleaseTimestamp,
   getReleaseRefreshDelay,
@@ -952,6 +952,14 @@ function getYouTubeQualityDisplayName(quality: string) {
   return quality === "highres" ? "alta resolucao" : quality;
 }
 
+function subscribeToNothing() {
+  return () => {};
+}
+
+function getServerYouTubeEmbedShrinkMode(): YouTubeEmbedShrinkMode {
+  return "transform";
+}
+
 function getYouTubeQualityBadge(quality: string) {
   if (quality === "auto") {
     return "AUTO";
@@ -1373,6 +1381,9 @@ export function LessonExperience({
   const [canRenderEmbeddedPlayer, setCanRenderEmbeddedPlayer] = useState(false);
   const [isPlayerFullscreen, setIsPlayerFullscreen] = useState(false);
   const [playerStageSize, setPlayerStageSize] = useState<{ height: number; width: number } | null>(null);
+  // Como o iframe do YouTube e encolhido: "transform" no servidor e na hidratacao, "zoom" onde ele chega ao documento
+  // de dentro do iframe (sem a linha fina que o Chrome desenha no meio do video com scale()).
+  const youTubeEmbedShrinkMode = useSyncExternalStore(subscribeToNothing, getPageYouTubeEmbedShrinkMode, getServerYouTubeEmbedShrinkMode);
   const [youTubeControlState, setYouTubeControlState] = useState<YouTubeControlState>(initialYouTubeControlState);
   const [youTubeCaptionResult, setYouTubeCaptionResult] = useState<YouTubeCaptionResult>({
     cues: [],
@@ -3059,7 +3070,7 @@ export function LessonExperience({
       })
     : null;
   const youTubeEmbedFrameStyle = youTubeEmbedFrameGeometry
-    ? getYouTubeEmbedFrameStyle(youTubeEmbedFrameGeometry)
+    ? getYouTubeEmbedFrameStyle(youTubeEmbedFrameGeometry, youTubeEmbedShrinkMode)
     : undefined;
   const youTubeAvailableQualities = youTubeStreamsResult.videoId === activeYouTubeVideoId
     ? youTubeStreamsResult.qualities

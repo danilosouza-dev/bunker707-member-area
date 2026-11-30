@@ -3,6 +3,7 @@ import test from "node:test";
 import "./support/resolve-extensionless-ts.mjs";
 
 const {
+  detectYouTubeEmbedShrinkMode,
   getYouTubeEmbedFrameGeometry,
   getYouTubeEmbedFrameStyle,
   youTubeEmbedTargetHeight,
@@ -46,4 +47,55 @@ test("embed frame style scales from the top center so the frame stays centered a
   assert.equal(style.width, "5755px");
   assert.equal(style.transformOrigin, "top center");
   assert.match(style.transform, /^translateX\(-50%\) scale\(0\.475926\)$/);
+});
+
+test("embed frame style in zoom mode shrinks with zoom and keeps only the centering in the transform", () => {
+  const style = getYouTubeEmbedFrameStyle({ height: 1080, scale: 427 / 1080, width: 5767 }, "zoom");
+
+  assert.equal(style.height, "1080px");
+  assert.equal(style.width, "5767px");
+  assert.equal(style.zoom, "0.395370");
+  assert.equal(style.transform, "translateX(-50%)", "no scale(): it is what draws the thin line in Chrome");
+  assert.equal(style.transformOrigin, undefined);
+
+  const fractional = getYouTubeEmbedFrameStyle({ height: 1080, scale: 427.5 / 1080, width: 5760 }, "zoom");
+
+  assert.equal(fractional.zoom, (428 / 1080).toFixed(6), "a fractional stage is covered up to the next whole pixel");
+});
+
+// Documento de mentira com um iframe so: `innerDocumentWidth` e a largura que o documento de dentro
+// enxerga com o iframe de 100 px em `zoom: 0.5` (100 no Chrome, 50 no Safari).
+function fakeDocument({ innerDocumentWidth, outerWidth = 50 }) {
+  const state = { appended: 0, removed: 0 };
+  const probe = {
+    contentDocument: { documentElement: { clientWidth: innerDocumentWidth } },
+    getBoundingClientRect: () => ({ width: outerWidth }),
+    remove: () => { state.removed += 1; },
+    setAttribute: () => {},
+    style: {}
+  };
+
+  return {
+    doc: { body: { appendChild: () => { state.appended += 1; } }, createElement: () => probe },
+    state
+  };
+}
+
+test("shrink mode stays on transform when zoom does not reach the inner document, and without a document", () => {
+  const safari = fakeDocument({ innerDocumentWidth: 50 });
+
+  assert.equal(detectYouTubeEmbedShrinkMode(undefined), "transform");
+  assert.equal(detectYouTubeEmbedShrinkMode(safari.doc), "transform");
+  assert.deepEqual(safari.state, { appended: 1, removed: 1 }, "the probe iframe is always removed");
+
+  const noZoom = fakeDocument({ innerDocumentWidth: 100, outerWidth: 100 });
+
+  assert.equal(detectYouTubeEmbedShrinkMode(noZoom.doc), "transform", "a browser that ignores zoom keeps scale()");
+});
+
+test("shrink mode is zoom when the inner document keeps its size", () => {
+  const chrome = fakeDocument({ innerDocumentWidth: 100 });
+
+  assert.equal(detectYouTubeEmbedShrinkMode(chrome.doc), "zoom");
+  assert.deepEqual(chrome.state, { appended: 1, removed: 1 });
 });
