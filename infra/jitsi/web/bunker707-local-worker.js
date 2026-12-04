@@ -13,12 +13,17 @@
 
 var W = 1920;
 var H = 1080;
-// O ritmo fixo da gravacao: um quadro a cada casa de DEN/NUM de segundo, sempre, no dobro do ritmo da camera (medido antes
-// de comecar; 24 grava em 48, 30 em 60): cada quadro da camera ocupa exatas duas casas, sem repetir nem perder nenhum, e a
-// tela e o mouse andam no ritmo alto. Sem camera, 60. O player e a Bunny convertem um ritmo irregular pela media
-// (25/11/2026: 28,25), e o movimento soluca.
-var RATES = [[48000, 1001], [48, 1], [50, 1], [60000, 1001], [60, 1]];
-var NUM = 60;
+// O ritmo fixo da gravacao: um quadro a cada casa de DEN/NUM de segundo, sempre, a 30 por segundo (o padrao de mercado
+// para aula com tela: OBS, Zoom e Riverside gravam a 30), na familia da camera: 29,97 para as cameras de video (23,976,
+// 29,97, 59,94), 30 para 24, 30 e 60, e 25 para as de 25 e 50. Com a camera a 30, cada quadro dela vira um quadro do
+// arquivo; a 24, um a cada quatro aparece duas vezes, como um filme numa tela comum. O player e a Bunny convertem um ritmo
+// irregular pela media (25/11/2026: 28,25), e o movimento soluca. O dobro do ritmo (D143, 48 com a camera a 24) dobrava o
+// trabalho da linha (docs/30 D147).
+var RATES = [[24000, 1001], [24, 1], [25, 1], [30000, 1001], [30, 1], [50, 1], [60000, 1001], [60, 1]];
+var CONTAINER = { 23.976: [30000, 1001], 24: [30, 1], 25: [25, 1], 29.97: [30000, 1001], 30: [30, 1], 50: [25, 1], 59.94: [30000, 1001], 60: [30, 1] };
+// A camera no mesmo ritmo do arquivo: so entao a casa e alinhada ao meio do quadro dela.
+var LOCKED = false;
+var NUM = 30;
 var DEN = 1;
 // A imagem espera isto antes de entrar no quadro (a captura chega um pouco adiantada ou atrasada). Anda devagar em volta
 // de 40 ms para a casa cair sempre no meio do quadro da camera.
@@ -51,15 +56,29 @@ var audio = { bias: null, drop: 0, filled: 0, lead: null, mean: 0, next: null, r
 // tempo que varia. Com ele no ar, ele manda no relogio do som e as outras vozes (a mistura) esperam numa fila curta.
 var voice = { last: 0, on: false, reader: null, refused: false };
 var rest = { frames: 0, list: [] };
+// Quanto tempo o som pode chegar atrasado (a captura guarda 2 s na espera) antes de valer como parado. Mais curto que isso,
+// a linha ocupada (a tela compartilhada com o som do computador) le o som em rajadas e o silencio entraria em dobro:
+// em 26/11/2026, o som de uma live de 234 s saiu com 308 s.
+var STALL_MS = 2500;
+// O tremor do horario de cada pedaco que nao e buraco.
+var GAP_US = 100000;
 // Cada imagem que chega (a camera, a tela e a camera de quem mais estiver no ar), na ordem de chegada.
 var feeds = new Map();
 var people = [];
 var timer = null;
 var startAt = 0;
 var slot = 0;
-var counts = { camera: 0, tela: 0, saiu: 0, perdeu: 0 };
+// As contas de cada 5 s (o relatorio da gravacao): quadros e, do som, as amostras que chegaram do microfone direto (voz) e
+// da mistura (mix), as que foram para o arquivo (out), o silencio posto (sil), as trocas entre os dois e o ritmo da voz.
+var EMPTY = function () { return { camera: 0, tela: 0, saiu: 0, perdeu: 0, voz: 0, mix: 0, out: 0, sil: 0, troca: 0 }; };
+var counts = EMPTY();
 var file = null;
 var offset = 0;
+
+/** A largura e a altura de uma imagem: o quadro da camera (VideoFrame) ou a copia da tela (ImageBitmap). */
+function wide(image) { return image.displayWidth || image.width; }
+
+function tall(image) { return image.displayHeight || image.height; }
 
 /** O retangulo que cabe inteiro na caixa, centralizado. */
 function fit(width, height, x, y, boxWidth, boxHeight) {
@@ -72,11 +91,11 @@ function fit(width, height, x, y, boxWidth, boxHeight) {
 
 /** A imagem cheia na caixa, cortando a sobra do meio para fora. */
 function cover(target, frame, x, y, w, h) {
-    var scale = Math.max(w / frame.displayWidth, h / frame.displayHeight);
+    var scale = Math.max(w / wide(frame), h / tall(frame));
     var cw = w / scale;
     var ch = h / scale;
 
-    target.drawImage(frame, (frame.displayWidth - cw) / 2, (frame.displayHeight - ch) / 2, cw, ch, x, y, w, h);
+    target.drawImage(frame, (wide(frame) - cw) / 2, (tall(frame) - ch) / 2, cw, ch, x, y, w, h);
 }
 
 /** A camera na coluna, em pe, com o nome embaixo quando e de outra pessoa. */
@@ -116,7 +135,7 @@ function align(at) {
     var feed = feeds.get('camera');
     var period = 1000 * DEN / NUM;
 
-    if (!feed || !feed.shown) { return; }
+    if (!feed || !feed.shown || !LOCKED) { return; }
     var age = (at - feed.shownAt) / period;
     var off = age - Math.floor(age) - 0.5;
 
@@ -149,7 +168,7 @@ function emit(index) {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, W, H);
     if (main) {
-        var r = fit(main.displayWidth, main.displayHeight, 0, 0, width, H);
+        var r = fit(wide(main), tall(main), 0, 0, width, H);
 
         if (r[2] < W || r[3] < H) { backdrop(main); }
         ctx.drawImage(main, r[0], r[1], r[2], r[3]);
@@ -178,7 +197,11 @@ function follow() {
     if (!audio.started) { return; }
     var ahead = audio.samples * 1000 / RATE - (performance.now() - startAt);
 
-    if (ahead < -1500) { silence(Math.round((-ahead - 100) * RATE / 1000)); audio.next = null; return; }
+    // O som parado de verdade (mais que os 2 s que a captura guarda na espera): o que falta e silencio. Um atraso menor nao:
+    // o som atrasado chega inteiro depois (a linha ocupada le em rajadas), e o silencio contaria o mesmo trecho duas vezes.
+    var behind = ahead - (audio.lead === null ? 0 : audio.lead);
+
+    if (behind < -STALL_MS) { silence(Math.round(-behind * RATE / 1000)); audio.next = null; return; }
     // A distancia normal entre os dois (a espera da mistura), pela media dos primeiros segundos; depois, so a media longa.
     audio.seen += 1;
     audio.mean += (ahead - audio.mean) / Math.min(audio.seen, 90);
@@ -196,6 +219,8 @@ function silence(frames) {
         empty.close();
         audio.samples += n;
         audio.filled += n;
+        counts.sil += n;
+        counts.out += n;
         frames -= n;
     }
 }
@@ -228,13 +253,18 @@ function addRest(planes, n) {
     }
 }
 
-/** O microfone parou de entregar (mudo na sala, aparelho tirado): a mistura volta a mandar, e o buraco vira silencio. */
-function voiceOff(gapMs) {
+/** O microfone parou de entregar: a mistura volta a mandar (o buraco, se houver, vem pelo horario da captura). */
+function voiceOff() {
     if (!voice.on) { return; }
     voice.on = false;
+    counts.troca += 1;
     audio.next = null;
     clearRest();
-    if (audio.started && gapMs > 20) { silence(Math.round((gapMs - 10) * RATE / 1000)); }
+}
+
+/** O microfone sem entregar nada por mais tempo que a espera da captura: mudo na sala ou tirado. A mistura volta a mandar. */
+function watchVoice() {
+    if (voice.on && performance.now() - voice.last > STALL_MS) { voiceOff(); }
 }
 
 /** Um pedaco pronto vai para o arquivo, na ordem, com a hora contada em amostras. */
@@ -251,23 +281,33 @@ function emitSound(planes, frames, stamp, who) {
         audio.bias = 'voz';
         if (ADVANCE > ADVANCE_VOICE) { silence(ADVANCE - ADVANCE_VOICE); } else { audio.drop = ADVANCE_VOICE - ADVANCE; }
     }
-    // Um trecho que a captura perdeu (a maquina engasgou) vira silencio do mesmo tamanho: o resto nao adianta.
-    var hole = audio.next === null ? 0 : Math.round((stamp - audio.next) * RATE / 1e6);
+    // Um trecho que a captura perdeu (pelo horario da captura, nunca pelo da chegada) vira silencio do mesmo tamanho. So uma
+    // falta de verdade, acima de 100 ms: a mistura entrega os pedacos com o horario tremido (um pouco cedo, um pouco tarde),
+    // e contar so os atrasos punha segundos de silencio a mais (26/11/2026: 2,6 s a cada 5 s com a tela compartilhada).
+    // O horario esperado anda pelas amostras, nao pelo carimbo de cada pedaco.
+    if (audio.next === null) {
+        audio.next = stamp;
+    } else {
+        var gap = stamp - audio.next;
 
-    if (hole > 240 && hole < RATE * 60 && !audio.drop) { silence(hole); }
-    audio.next = stamp + frames * 1e6 / RATE;
+        if (gap > GAP_US && gap < 60e6 && !audio.drop) { silence(Math.round(gap * RATE / 1e6)); audio.next = stamp; }
+        else if (gap < -GAP_US || gap >= 60e6) { audio.next = stamp; }
+    }
+    audio.next += frames * 1e6 / RATE;
     if (audio.drop >= frames) { audio.drop -= frames; return; }
     var out = new AudioData({ data: planes, format: 'f32-planar', numberOfChannels: CHANNELS, numberOfFrames: frames, sampleRate: RATE, timestamp: Math.round(audio.samples * 1e6 / RATE) });
 
     aenc.encode(out);
     out.close();
     audio.samples += frames;
+    counts.out += frames;
 }
 
 /** Cada pedaco de som que chega: do microfone direto ('voz') ou da mistura das outras vozes ('mistura'). */
 function hear(data, who) {
     if (!aenc || !startAt) { data.close(); return; }
     if (data.sampleRate !== RATE) {
+        if (who === 'voz') { counts.taxa = data.sampleRate; }
         data.close();
         // O microfone noutro ritmo de amostras: a pagina o poe na mistura, como antes.
         if (who === 'voz' && !voice.refused) { voice.refused = true; voiceOff(0); self.postMessage({ tipo: 'voz-recusada' }); }
@@ -282,10 +322,12 @@ function hear(data, who) {
         data.copyTo(planes.subarray(c * frames, (c + 1) * frames), { format: 'f32-planar', planeIndex: Math.min(c, data.numberOfChannels - 1) });
     }
     data.close();
+    counts[who === 'voz' ? 'voz' : 'mix'] += frames;
     if (who === 'voz') {
+        counts.taxa = RATE;
         if (voice.refused) { return; }
         voice.last = performance.now();
-        if (!voice.on) { voice.on = true; audio.next = null; clearRest(); }
+        if (!voice.on) { voice.on = true; audio.next = null; clearRest(); counts.troca += 1; }
         addRest(planes, frames);
         emitSound(planes, frames, stamp, who);
 
@@ -446,7 +488,7 @@ function broke(error) {
     self.postMessage({ erro: String(error && error.name || error), tipo: 'quebrou' });
 }
 
-/** O ritmo da camera, pela media dos carimbos dela, quando bate (3%) com um ritmo de verdade; senao, 60. */
+/** O ritmo da camera, pela media dos carimbos dela, quando bate (3%) com um ritmo de verdade; senao, 30. */
 function cadence(hint) {
     var feed = feeds.get('camera');
     var s = feed ? feed.stamps : [];
@@ -458,17 +500,24 @@ function cadence(hint) {
     var slots = gaps.reduce(function (sum, gap) { return sum + Math.max(1, Math.round(gap / middle)); }, 0);
     var fps = slots * 1e6 / (s[s.length - 1] - s[0]);
 
-    // Dos que batem, o mais perto; uma camera a 50 ou 60 ocupa uma casa por quadro.
-    var found = RATES.map(function (x) { return { off: Math.min(Math.abs(fps / (x[0] / x[1]) - 1), Math.abs(fps * 2 / (x[0] / x[1]) - 1)), rate: x }; })
+    // Dos que batem, o mais perto.
+    var found = RATES.map(function (x) { return { off: Math.abs(fps / (x[0] / x[1]) - 1), rate: x }; })
         .sort(function (x, y) { return x.off - y.off; })[0];
 
     // 2 s de carimbos nao separam 23,976 de 24 nem 29,97 de 30: entre os dois, vale o que o aparelho diz.
     RATES.forEach(function (x) {
         var twin = Math.abs(x[0] / x[1] / (found.rate[0] / found.rate[1]) - 1) < 0.002;
 
-        if (twin && (Math.abs(hint * 2 - x[0] / x[1]) < 0.03 || Math.abs(hint - x[0] / x[1]) < 0.015)) { found.rate = x; }
+        if (twin && Math.abs(hint - x[0] / x[1]) < 0.015) { found.rate = x; }
     });
-    if (found.off < 0.03) { NUM = found.rate[0]; DEN = found.rate[1]; }
+    if (found.off < 0.03) {
+        var camera = Math.round(found.rate[0] / found.rate[1] * 1000) / 1000;
+        var box = CONTAINER[camera] || [30, 1];
+
+        NUM = box[0];
+        DEN = box[1];
+        LOCKED = Math.abs(camera - NUM / DEN) < 0.01;
+    }
     self.postMessage({ medido: fps, ritmo: NUM / DEN, tipo: 'ritmo' });
 }
 
@@ -554,7 +603,7 @@ function end() {
 function beat() {
     timer = null;
     if (!venc) { return; }
-    if (voice.on && performance.now() - voice.last > 400) { voiceOff(performance.now() - voice.last); }
+    watchVoice();
     var due = Math.floor((performance.now() - startAt) * NUM / DEN / 1000);
 
     follow();
@@ -589,18 +638,35 @@ function drop(id) {
 function pump(id, readable) {
     drop(id);
     if (!readable) { return; }
-    var feed = { diff: null, queue: [], stamps: [], shownAt: 0, reader: readable.getReader(), shown: null };
+    var feed = { chain: Promise.resolve(), diff: null, queue: [], stamps: [], shownAt: 0, reader: readable.getReader(), shown: null };
 
     feeds.set(id, feed);
     (function next() {
         feed.reader.read().then(function (result) {
             if (feeds.get(id) !== feed) { if (result.value) { result.value.close(); } return; }
             if (result.done) { drop(id); return; }
-            if (id === 'camera' && !startAt && feed.stamps.length < 61) { feed.stamps.push(result.value.timestamp); }
-            feed.queue.push({ at: hourOf(feed, result.value), frame: result.value });
-            // Nunca uma fila grande na espera: a captura para de entregar com imagens presas.
-            if (feed.queue.length > (id === 'camera' ? 4 : 8)) { feed.queue.shift().frame.close(); }
+            var frame = result.value;
+            var at = hourOf(feed, frame);
+
             if (id === 'camera' || id === 'tela') { counts[id] += 1; }
+            if (id === 'camera') {
+                if (!startAt && feed.stamps.length < 61) { feed.stamps.push(frame.timestamp); }
+                feed.queue.push({ at: at, frame: frame });
+                // Nunca uma fila grande na espera: a captura para de entregar com imagens presas.
+                if (feed.queue.length > 4) { feed.queue.shift().frame.close(); }
+                next();
+
+                return;
+            }
+            // A tela (e a camera de quem mais estiver no ar): uma copia na hora, e o quadro volta ao navegador. A captura da
+            // tela tem poucos espacos; com 8 quadros presos na espera do atraso da camera, ela entregava 5 por segundo
+            // (26/11/2026; docs/30 D148). A copia espera no lugar dela.
+            feed.chain = feed.chain.then(function () { return createImageBitmap(frame); }).then(function (copy) {
+                frame.close();
+                if (feeds.get(id) !== feed) { copy.close(); return; }
+                feed.queue.push({ at: at, frame: copy });
+                if (feed.queue.length > 8) { feed.queue.shift().frame.close(); }
+            }).catch(function () { try { frame.close(); } catch (e) { /* ja fechado */ } });
             next();
         }).catch(function () { /* a faixa acabou */ });
     }());
@@ -621,7 +687,7 @@ self.onmessage = function (event) {
             counts.som = audio.lead === null ? null : Math.round(audio.mean - audio.lead);
             counts.espera = Math.round(DELAY);
             self.postMessage({ contas: counts, tipo: 'contas' });
-            counts = { camera: 0, tela: 0, saiu: 0, perdeu: 0 };
+            counts = EMPTY();
         }, 5000);
     } else if (data.papel === 'comecar') {
         // Sem nenhuma imagem (camera desligada e sem tela), a gravacao segue com o preto, no mesmo ritmo.

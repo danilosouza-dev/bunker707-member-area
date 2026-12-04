@@ -8,8 +8,9 @@ import { JitPosterCard, hasJit } from "./jit/jit-cards";
 import { WebinarPosterCard, type WebinarCardVariant } from "./webinar-poster-card";
 
 // A fileira "Lives" da pagina inicial (docs/30 §1.1): o card "Proxima live" (ou "Replay disponivel" por
-// alguns dias) acima das fileiras de produto, com o mesmo card vertical e a contagem regressiva. So entra
-// quando a equipe marcou "Card na pagina inicial" e o aluno pode ver o webinario; some sozinho ao encerrar.
+// alguns dias), com o mesmo card vertical e a contagem regressiva. So entra quando a equipe marcou "Card na
+// pagina inicial" e o aluno pode ver o webinario; some sozinho ao encerrar. O lugar dela entre as fileiras, o
+// titulo, quem ve e se aparece a equipe decide na Vitrine (Area de membros), como nas outras fileiras.
 
 function variantOf(card: HomeWebinarCard): WebinarCardVariant {
   if (card.kind === "replay") {
@@ -18,7 +19,15 @@ function variantOf(card: HomeWebinarCard): WebinarCardVariant {
   return card.view.phase === "waiting" || card.view.phase === "live" ? "in_progress" : "upcoming";
 }
 
-export function HomeLivesRow({ accessPreviewMode, card, serverNow }: { accessPreviewMode?: AccessPreviewMode; card: HomeWebinarCard; serverNow: number }) {
+type HomeLivesRowProps = {
+  accessPreviewMode?: AccessPreviewMode;
+  card: HomeWebinarCard;
+  serverNow: number;
+  /** O titulo que a equipe deu a fileira na Vitrine; ausente ou vazio, "Lives". */
+  title?: string;
+};
+
+export function HomeLivesRow({ accessPreviewMode, card, serverNow, title }: HomeLivesRowProps) {
   const copy = WEBINAR_COPY.aluno;
 
   return (
@@ -30,7 +39,7 @@ export function HomeLivesRow({ accessPreviewMode, card, serverNow }: { accessPre
             {card.kind === "replay" ? copy.replayDisponivel : copy.proximaLive}
           </p>
           <h2 className="mt-1 text-xl font-semibold text-white sm:text-2xl" id="lives-titulo">
-            {copy.lives}
+            {title?.trim() || copy.lives}
           </h2>
         </div>
         <Link

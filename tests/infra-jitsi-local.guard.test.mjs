@@ -165,7 +165,7 @@ function compositor() {
   return { context, sent };
 }
 
-test("o ritmo da gravacao e o dobro do da camera (24 vira 48, 30 vira 60), com um quadro perdido na medicao e o que o aparelho diz no desempate; ritmo que nao existe, 60", () => {
+test("a gravacao e a 30 na familia da camera (23,976 e 29,97 em 29,97; 24 e 30 em 30; 25 em 25; D147), com um quadro perdido na medicao e o desempate pelo aparelho; ritmo que nao existe, 30", () => {
   const rate = (fps, { hint = 0, lost = [] } = {}) => {
     const { context } = compositor();
     const stamps = Array.from({ length: 61 }, (_, n) => (n * 1e6) / fps).filter((_, n) => !lost.includes(n));
@@ -173,13 +173,53 @@ test("o ritmo da gravacao e o dobro do da camera (24 vira 48, 30 vira 60), com u
     vm.runInContext(`feeds.set("camera", { stamps }); cadence(${hint});`, context);
     return Number((context.NUM / context.DEN).toFixed(3));
   };
-  assert.equal(rate(24000 / 1001, { hint: 23.98 }), 47.952);
-  assert.equal(rate(23.95, { hint: 23.976 }), 47.952, "a medicao curta erra um pouco; o aparelho desempata");
-  assert.equal(rate(24, { hint: 24 }), 48);
-  assert.equal(rate(25), 50);
-  assert.equal(rate(30000 / 1001, { hint: 29.97, lost: [10, 33] }), 59.94);
-  assert.equal(rate(59.94, { hint: 59.94 }), 59.94, "camera a 60: uma casa por quadro");
-  assert.equal(rate(27.6, { hint: 29.97 }), 60, "o aparelho que nao entrega o que diz");
+  assert.equal(rate(24000 / 1001, { hint: 23.98 }), 29.97);
+  assert.equal(rate(23.95, { hint: 23.976 }), 29.97, "a medicao curta erra um pouco; o aparelho desempata");
+  assert.equal(rate(24, { hint: 24 }), 30);
+  assert.equal(rate(25), 25);
+  assert.equal(rate(30000 / 1001, { hint: 29.97, lost: [10, 33] }), 29.97);
+  assert.equal(rate(59.94, { hint: 59.94 }), 29.97);
+  assert.equal(rate(27.6, { hint: 29.97 }), 30, "o aparelho que nao entrega o que diz");
+});
+
+test("o som que chega em rajadas (a linha ocupada com a tela e o som do computador) nao fica mais longo que o tempo real (26/11/2026: 308 s de som numa live de 234 s)", () => {
+  const run = ({ stallEvery, stallMs }) => {
+    let now = 1000;
+    const self = { postMessage() {} };
+    const context = vm.createContext({ clearTimeout() {}, performance: { now: () => now }, self, setInterval() {}, setTimeout() {} });
+    vm.runInContext(read("bunker707-local-worker.js"), context);
+    let written = 0;
+    context.AudioData = class { constructor(init) { this.numberOfFrames = init.numberOfFrames; } close() {} };
+    vm.runInContext("aenc = { encode(data) { globalThis.__written(data.numberOfFrames); } }; startAt = 1000;", Object.assign(context, { __written: (n) => { written += n; } }));
+    const chunk = (stamp) => ({ close() {}, copyTo() {}, numberOfChannels: 1, numberOfFrames: 480, sampleRate: 48000, timestamp: stamp });
+    const seconds = 20;
+    let backlog = [];
+    for (let i = 0; i < seconds * 100; i += 1) {
+      now = 1000 + i * 10;
+      backlog.push(chunk(5e6 + i * 10000));
+      const stalled = stallEvery && i % stallEvery >= stallEvery - stallMs / 10;
+      if (stalled) { continue; }
+      // Depois de um engasgo, o relogio da linha roda antes das leituras que esperavam (o caso de 26/11/2026).
+      vm.runInContext("follow(); watchVoice();", context);
+      for (const data of backlog) { context.hear(data, "voz"); }
+      backlog = [];
+    }
+    return written / 48000;
+  };
+  const smooth = run({ stallEvery: 0, stallMs: 0 });
+  const bursts = run({ stallEvery: 300, stallMs: 800 });
+  assert.ok(Math.abs(bursts - smooth) < 0.05, `com rajadas ${bursts.toFixed(2)} s, sem ${smooth.toFixed(2)} s`);
+  assert.ok(Math.abs(smooth - 20) < 0.2, `som ${smooth.toFixed(2)} s para 20 s de captura`);
+});
+
+test("a tela e as outras cameras viram uma copia na hora e o quadro volta ao navegador; so a camera fica na espera, no maximo 4 (D148: segurando 8 quadros da tela, 0,4 por segundo; copiando, 29,6)", () => {
+  const worker = read("bunker707-local-worker.js");
+  const pump = worker.slice(worker.indexOf("function pump("), worker.indexOf("self.onmessage"));
+  assert.match(pump, /createImageBitmap\(frame\)[\s\S]*?frame\.close\(\);/, "a copia e o quadro devolvido");
+  assert.match(pump, /if \(id === 'camera'\) \{[\s\S]*?if \(feed\.queue\.length > 4\) \{ feed\.queue\.shift\(\)\.frame\.close\(\); \}/, "a camera segura no maximo 4");
+  const others = pump.slice(pump.indexOf("createImageBitmap"));
+  assert.match(others, /feed\.queue\.push\(\{ at: at, frame: copy \}\)/, "na espera da tela fica so a copia");
+  assert.doesNotMatch(others, /frame: frame/, "nenhum quadro da tela fica preso");
 });
 
 test("o arquivo: um moov com as duas faixas, e cada fragmento com a hora e a duracao exatas (um quadro que faltou vira o anterior mais longo); o som na ordem, sem buraco", () => {

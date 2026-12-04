@@ -18,6 +18,7 @@ import {
   PASSWORD_RESET_MISSING_EMAIL,
   PASSWORD_RESET_SENT_NOTICE
 } from "@/lib/auth/password-reset";
+import { sessionLeavesLogin } from "@/lib/auth/guest-account";
 import { getSafeRedirectPath, isAdminPath } from "@/lib/auth/redirect";
 import { canOptimizeImageSrc } from "@/lib/image-hosts";
 import {
@@ -245,6 +246,8 @@ function LoginFormPanel({
 
   useEffect(() => {
     // A previa do admin nunca le a sessao: o produtor logado seria mandado para fora do editor.
+    // A sessao do convidado do link aberto nao tira ninguem daqui: ele veio entrar com a conta de aluno
+    // (sessionLeavesLogin). Quando ele entra, a sessao nova e de aluno e a tela sai.
     if (!authConfigured || preview) {
       return;
     }
@@ -253,7 +256,7 @@ function LoginFormPanel({
     const supabase = createBrowserSupabaseClient();
 
     supabase.auth.getSession().then(async ({ data }) => {
-      if (!active || !data.session?.user) {
+      if (!active || !data.session?.user || !sessionLeavesLogin(data.session.user)) {
         return;
       }
 
@@ -261,7 +264,7 @@ function LoginFormPanel({
     });
 
     const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!active || !session?.user) {
+      if (!active || !session?.user || !sessionLeavesLogin(session.user)) {
         return;
       }
 

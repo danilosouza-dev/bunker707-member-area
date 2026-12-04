@@ -25,6 +25,8 @@ export type DataTableColumn<Row> = {
 /** Coluna estreita antes da primeira (caixa de selecao): fica por cima do link da linha, como as acoes. */
 export type DataTableLeading<Row> = {
   cell: (row: Row) => ReactNode;
+  /** Classes a mais na celula (no cartao do celular, por exemplo, outro lugar que nao o canto). */
+  className?: string;
   header: ReactNode;
 };
 
@@ -161,7 +163,7 @@ export function DataTable<Row>({
                       key={getRowKey(row)}
                     >
                       {leading ? (
-                        <td className={cn("relative z-10 w-10 align-middle pl-4", asCards && "max-md:absolute max-md:top-2 max-md:right-2 max-md:w-auto")}>
+                        <td className={cn("relative z-10 w-10 align-middle pl-4", asCards && "max-md:absolute max-md:top-2 max-md:right-2 max-md:w-auto", leading.className)}>
                           {leading.cell(row)}
                         </td>
                       ) : null}

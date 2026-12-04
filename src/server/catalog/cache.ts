@@ -176,7 +176,9 @@ export const getCatalogCached = unstable_cache(loadCatalogSnapshot, [...CATALOG_
 /**
  * Unica forma de invalidar o catalogo. Chame depois de gravar, nunca dentro de uma funcao em cache.
  * - Server Action: invalidateCatalog({ from: "action" }) -> updateTag("catalog").
- * - Rota REST legada, job, webhook: invalidateCatalog({ from: "route" }) -> revalidateTag("catalog", "max").
+ * - Rota REST em que a equipe publica pela tela (Vitrine, Marca): invalidateCatalog({ from: "admin-route" }) ->
+ *   revalidateTag("catalog", { expire: 0 }), para a proxima visita do aluno ja ler o que foi publicado.
+ * - Job, webhook: invalidateCatalog({ from: "route" }) -> revalidateTag("catalog", "max").
  */
 export function invalidateCatalog({ from }: { from: CatalogInvalidationSource }) {
   const plan = planCatalogInvalidation(from);

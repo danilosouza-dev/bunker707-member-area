@@ -21,6 +21,7 @@ import { ProductThumb } from "../product-thumb";
 import { SectionTabs } from "../section-tabs";
 import { situationTone, StatusChip } from "../status-chip";
 import { adminTransition } from "../styles";
+import type { ContentNotice } from "@/lib/content-notice";
 import { StudentPreviewButton } from "../student-preview-button";
 import { adminToast } from "../toast";
 import { useAdminTopbarTitle } from "../topbar-title";
@@ -136,14 +137,14 @@ export function ProductHeaderBar() {
     });
   }
 
-  async function confirmPublish() {
+  async function confirmPublish(notice?: ContentNotice) {
     if (publish.phase !== "ready") {
       return;
     }
 
     const checklist = publish.checklist;
     setPublish({ checklist, phase: "publishing" });
-    const result = await publishProduct({ expectedUpdatedAt: header.updatedAt, id: header.id });
+    const result = await publishProduct({ expectedUpdatedAt: header.updatedAt, id: header.id, ...(notice ? { notice } : {}) });
 
     if (!result.ok) {
       setPublish({ checklist, error: result.error, phase: "ready", status: result.status });
@@ -383,12 +384,13 @@ export function ProductHeaderBar() {
       ) : null}
 
       <PublishDialog
+        canPublishWithNotice={capabilities.canSeeAccess}
         onOpenChange={(open) => {
           if (!open) {
             setPublish({ phase: "closed" });
           }
         }}
-        onPublish={() => void confirmPublish()}
+        onPublish={(notice) => void confirmPublish(notice)}
         onReload={() => {
           setPublish({ phase: "closed" });
           router.refresh();

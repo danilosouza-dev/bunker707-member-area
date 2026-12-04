@@ -23,6 +23,8 @@ export type HomeSectionContentSource =
   | "entitlement_products"
   | "sellable_products"
   | "upcoming_products"
+  /** A fileira "Lives" (docs/30 §1.1): a proxima live ou o replay disponivel; os cards vem dos Webinarios, nao daqui. */
+  | "lives"
   | "manual"
   | "selected_content_structure";
 export type HomeSectionLayout = "continue" | "vertical" | "compact" | "immersive";
@@ -68,6 +70,8 @@ export type ReleaseRuleConfig = {
   delayValue?: string;
   fixedDate?: string;
   mode: ReleaseRuleMode;
+  /** Aviso do modo "no_date"; lido sempre por noDateNoticeLabel (src/lib/content-notice.ts). */
+  notice?: unknown;
   requirement?: string;
 };
 
@@ -175,7 +179,8 @@ export type HomeRow = {
   structureItems?: ContentItem[];
   subtitle?: string;
   title: string;
-  variant: "continue" | "vertical" | "course_modules";
+  /** "lives" = o lugar da fileira Lives na ordem da home: sem itens aqui, a pagina desenha o card da live nela. */
+  variant: "continue" | "vertical" | "course_modules" | "lives";
   visibility: RowVisibility;
 };
 
@@ -215,6 +220,12 @@ export type HomeHeroConfig = {
   glowColor?: string;
   /** Imagem (mediaType "image") ou link do video (mediaType "video"). */
   image: string;
+  /**
+   * Capas por tamanho de tela (so com mediaType "image"): a home troca `image` por uma destas conforme a largura
+   * da janela (HERO_IMAGE_SIZES em src/server/member-area/home-hero-model.ts). Tela sem capa propria usa a do
+   * tamanho maior mais proximo; sem nenhuma, `image` vale para todas.
+   */
+  images?: { mobile?: string; notebook?: string; tablet?: string };
   mediaType: "image" | "video";
   /** Capa do video: aparece enquanto carrega e para quem prefere menos movimento. */
   poster?: string;
@@ -375,7 +386,9 @@ export type ReleaseRuleMode =
   | "after_purchase"
   | "after_previous_lesson"
   | "fixed_date"
-  | "activity_required";
+  | "activity_required"
+  /** Sem data: fechado com um aviso ("Em breve", "Em gravação"...) ate a equipe mudar (src/lib/content-notice.ts). */
+  | "no_date";
 export type AdminSourceProvider = "Hotmart" | "Ticto" | "TikTok" | "Kiwify" | "Manual";
 export type AdminEntitlementStatus = "active" | "suspended" | "revoked" | "expired";
 export type AdminStudentRole = "Estudante" | "Professor" | "Mentor";

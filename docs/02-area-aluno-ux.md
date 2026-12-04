@@ -211,6 +211,19 @@ A fileira `Produtos a venda`/`Vitrine` mostra somente produtos vendaveis aos qua
 
 Uma fileira como `Em breve na Bunker707` pode mostrar proximos cursos, formacoes, bootcamps, novidades e listas de espera para criar expectativa sem liberar acesso.
 
+Fileira `Lives` (desde 28/11/2026): a secao de lives da home (o card `Proxima live` ou `Replay disponivel`, docs/30 §1.1) deixou de ser um bloco fixo acima das fileiras e virou uma fileira da Vitrine como as outras. A equipe a oculta, mostra, move para cima e para baixo, troca o titulo e escolhe o `Quem pode ver` em `/admin` > Area de membros > Vitrine. Regras:
+
+- e uma fileira so, automatica: mostra a proxima live ou, por alguns dias, o replay disponivel, do webinario em que a equipe ligou `Card na pagina inicial`;
+- quem ve cada live e cada replay continua decidido pelo webinario (o `Quem pode` dele): a fileira nunca mostra o que o aluno nao pode ver;
+- sem live nem replay para aquele aluno, a fileira nao aparece, como qualquer fileira sem itens;
+- ocultar a fileira so a tira da home: a pagina `/webinarios`, a faixa `Ao vivo agora`, os lembretes e o acesso as lives nao mudam;
+- escola que ja tinha a Vitrine publicada antes desta entrega: a fileira entra ligada e no topo, onde as lives sempre apareceram, e nada muda na home ate a equipe mexer;
+- a fileira nao tem `Excluir` (fora da lista ela voltaria para o topo): para tirar da home, `Ocultar da home`;
+- sem o modulo dos Webinarios na licenca (docs/32), a fileira nao existe na Vitrine nem na home.
+- publicar a Vitrine vale ja na primeira visita do aluno a home (desde 29/11/2026, para qualquer fileira; antes, a primeira visita depois de publicar ainda mostrava a ordem anterior, `docs/17` §2.3).
+
+Produto, modulo ou aula no ar antes de o conteudo ficar pronto (28/11/2026, `docs/17` §1.6.5a): a equipe escolhe a liberacao `Sem data` com o aviso `Em breve`, `Em gravação` ou um texto proprio. O aluno ve o aviso onde veria a data da liberacao (card do produto, selo do card do modulo, linha da aula e sobre o player) e nao abre aquele item; o resto do que ele tem continua aberto.
+
 Regra de produto da vitrine:
 
 - a vitrine mostra apenas produtos vendaveis: formacoes, bootcamps e cursos avulsos;
@@ -251,9 +264,25 @@ A primeira fileira deve invadir a hero apenas o suficiente para criar continuida
 
 Degrades editoriais coloridos na hero, como vermelho, laranja ou outras cores de campanha, nao devem ficar hardcoded na home. O padrao da interface deve ser neutro e escuro; cor, intensidade de overlay e efeitos visuais da hero devem ser configuraveis futuramente no dashboard da escola.
 
+Capas por tamanho de tela (desde 27/11/2026): a home desenha o destaque com altura quase fixa (ate 680 px) e largura da janela, entao uma imagem so e cortada nas laterais em telas menores, e uma capa com texto dentro da arte perde o texto no celular. Por isso o destaque aceita, alem da imagem principal, tres capas opcionais da mesma arte, enviadas em Area de membros > Destaque > Capas por tamanho de tela:
+
+| Capa | Largura da janela | Medida | Proporcao |
+| --- | --- | --- | --- |
+| Imagem do destaque (principal) | a partir de 1536 px | 1920 × 720 | 8:3 |
+| Notebook | 1200 a 1535 px | 1440 × 720 | 2:1 |
+| Tablet | 640 a 1199 px | 1200 × 960 | 5:4 |
+| Celular | ate 639 px | 720 × 1280 | 9:16 |
+
+A capa de tablet vai ate 1199 px porque o iPad grande em pe (1032 px) e os iPads deitados (1024 a 1194 px) desenham o destaque quase quadrado, e a capa de notebook perdia o texto nas laterais (teste do produtor em 27/11/2026). Tela sem capa propria usa a do tamanho maior mais proximo que existir (o celular sem capa de celular usa a de tablet, depois a de notebook, depois a principal); sem nenhuma, a imagem principal vale para todas, como antes. O navegador baixa so a capa que serve para a janela. So vale para imagem: com video, o video e a capa dele continuam unicos. 
+
+Capa inteira (desde 27/11/2026): com pelo menos uma capa por tamanho de tela, a caixa do destaque deixa a altura quase fixa e fica com a altura que a proporcao da capa pede naquela largura (largura da caixa dividida pela proporcao), ate a altura maxima do estilo (680 px no discreto; no arredondado, o mesmo limite de sempre, que mostra o comeco da primeira fileira em telas baixas). Assim a home nunca corta as laterais da arte, e a capa pode ir de borda a borda; quando a altura maxima limita (telas muito largas ou muito baixas), o corte e so em cima e embaixo, entao o texto da arte fica a uns 80 px dessas bordas. Sem nenhuma capa por tamanho de tela, o destaque continua com a altura de sempre e a imagem principal cortada nas laterais em telas menores. A regra mora em `src/app/globals.css` (`[data-hero-fit="full"]`) e a previa do admin faz a mesma conta pela largura da moldura.
+
+Imagem sem escurecimento (desde 27/11/2026): sem selo, titulo, descricao nem botao por cima, o destaque mostra a imagem como foi enviada, sem o degrade lateral e sem escurecer o alto. Os dois so aparecem quando ha texto ou botao por cima. O esfumacado de baixo do estilo discreto continua, porque a primeira fileira sobe sobre o fim do destaque; no estilo arredondado a capa aparece limpa ate a borda.
+
 Conteudo configuravel do hero:
 
 - midia de fundo: imagem, video ou capa;
+- capas por tamanho de tela (notebook, tablet e celular), opcionais, so com imagem;
 - selo/label opcional;
 - titulo;
 - descricao curta;

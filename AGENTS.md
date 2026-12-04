@@ -28,12 +28,12 @@ Before making product, UX, architecture, or implementation decisions, read the r
 - `docs/12-design-system-bunker707.md`
 - `docs/13-padroes-engenharia.md`
 - `docs/16-auditoria-tecnica-2026-10-01.md`
-- `docs/17-admin-produtor-redesign.md` (proposta de reconstrucao da area do produtor; vale para qualquer trabalho em `/admin`)
+- `docs/17-admin-produtor-redesign.md` (proposta de reconstrucao da area do produtor; vale para qualquer trabalho em `/admin`; desde 28/11/2026, a fileira Lives da home e uma fileira da Vitrine, que a equipe oculta, mostra e move como as outras)
 - `docs/18-padrao-de-testes.md` (padrao de testes, dados de teste e rotina: toda PR de funcionalidade ou correcao traz teste de comportamento)
 - `docs/19-infra-hetzner-e-email.md` (infra propria na Hetzner, custos verificados, e-mail transacional no Resend e cronograma; vale para qualquer trabalho de deploy, e-mail ou infra)
-- `docs/20-runbook-hetzner.md` (servidor proprio na Hetzner: `infra/`, Dockerfile, deploy, backup, incidentes; nada cobrado e criado sem ok do produtor no chat)
-- `docs/21-retomada-migracao-hetzner.md` (estado da migracao para a Hetzner e proximos passos, na ordem; ler primeiro ao retomar esse trabalho; desde 03/11/2026 a producao fica guardada em snapshot, secao 10)
-- `docs/22-comunicacao-notificacoes-e-pop-ups.md` (Comunicacao v1: sino do aluno, avisos e pop-ups criados pela equipe, segmentos por regras, envio pelo tick e limites fixos; vale para qualquer trabalho em Comunicacao, sino ou pop-ups)
+- `docs/20-runbook-hetzner.md` (servidor proprio na Hetzner: `infra/`, Dockerfile, deploy, backup, incidentes; nada cobrado e criado sem ok do produtor no chat; desde 26/11/2026, o §8D: `PROVEDOR=netcup` com os servidores fixos na netcup, o gravador por hora na Vultr e o backup no Cloudflare R2; desde 27/11/2026, o §8E: na Hetzner o backup vai para o Storage Box e para o R2, nos dois)
+- `docs/21-retomada-migracao-hetzner.md` (estado da migracao para a Hetzner e proximos passos, na ordem; ler primeiro ao retomar esse trabalho; desde 03/11/2026 a producao fica guardada em snapshot, secao 10; desde 26/11/2026, com a Hetzner bloqueada, a producao vai para netcup, Vultr e R2, secao 12)
+- `docs/22-comunicacao-notificacoes-e-pop-ups.md` (Comunicacao v1: sino do aluno, avisos e pop-ups criados pela equipe, segmentos por regras, envio pelo tick e limites fixos; desde 28/11/2026, as regras de vencimento do acesso, "Acesso perto de vencer" e "Acesso vencido", com a receita dos avisos de 90, 30 e 7 dias no §3.1; vale para qualquer trabalho em Comunicacao, sino ou pop-ups)
 - `docs/23-comunicacao-v2-fluxos.md` (Comunicacao v2: quem envia e icone de cada notificacao, tempo no sino, audio ouvido, notificacoes seguintes no editor e Fluxos com regras num motor so no tick, visitas de pagina e o limite de 3 por dia; vale para qualquer trabalho em Comunicacao, sino, notificacoes seguintes ou fluxos)
 - `docs/24-comunicacao-v3a-sino-e-avisos.md` (Comunicacao v3a: CRUD dos avisos no menu, editar e excluir a notificacao enviada, "Mostrar de novo" no pop-up "Uma vez", lixeira do aluno, cartao clicavel, Mudar resposta, reacoes, enquetes, regras novas e o sino numa consulta so com a primeira pagina guardada no navegador; vale para qualquer trabalho em Comunicacao, sino, avisos, reacoes ou enquetes)
 - `docs/25-comunicacao-v3b1-pop-ups.md` (Comunicacao v3b-1: onde o pop-up aparece e onde nunca, ao abrir a pagina ou ao concluir uma aula, quantas vezes para cada aluno escolhido pela equipe sem limite fixo entre pop-ups, o "Volta em" do Lembrar depois, Como fechar, um de cada vez e nunca com o nosso player tocando, mapa + plano + `POST /api/popups/[id]/show` e a memoria de 1 minuto do navegador; vale para qualquer trabalho em pop-ups, Comunicacao ou no player da pagina da aula)
@@ -72,7 +72,7 @@ Use `docs/11-inventario-coleta-astron.md` as the detailed UX/functionality refer
 - PostHog for product analytics
 - Sentry for monitoring
 - Trigger.dev or Inngest for background jobs
-- Hetzner in production (`main`, `deploy-membros`; kept in snapshot until launch since 03/11/2026: `restaurar` before any deploy or test there, `snapshot` with `CONFIRMAR=apagar` after, docs/20 §4A.7 and docs/21 §10); Vercel + Supabase cloud as the test environment (`dev`, team-created accounts only). Flow: task branch -> PR to `dev` -> producer tests -> PR `dev` -> `main` -> deploy (`CONTRIBUTING.md`)
+- Hetzner in production (since 26/11/2026 moving to netcup + Vultr + Cloudflare R2 with `PROVEDOR=netcup`, docs/20 §8D; Hetzner becomes staging if it comes back) (`main`, `deploy-membros`; kept in snapshot until launch since 03/11/2026: `restaurar` before any deploy or test there, `snapshot` with `CONFIRMAR=apagar` after, docs/20 §4A.7 and docs/21 §10); Vercel + Supabase cloud as the test environment (`dev`, team-created accounts only). Flow: task branch -> PR to `dev` -> producer tests -> PR `dev` -> `main` -> deploy (`CONTRIBUTING.md`)
 
 ## Engineering Conventions
 

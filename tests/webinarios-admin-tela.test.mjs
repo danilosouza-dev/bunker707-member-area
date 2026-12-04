@@ -66,6 +66,8 @@ export const duplicateWebinar = fail;
 export const deleteWebinar = fail;
 export const archiveWebinar = fail;
 export const unarchiveWebinar = fail;
+export const archiveWebinars = fail;
+export const unarchiveWebinars = fail;
 export const rescheduleSession = fail;
 export const uploadWebinarCover = fail;`,
   // As pessoas que comentam (11/11/2026, D75): a lista do Roteiro grava pela propria Server Action.
@@ -159,6 +161,7 @@ const model = await import("../src/server/webinars/model.ts");
 const { WebinarsListView } = await import("../src/components/admin/v2/communication/webinars/webinars-list-view.tsx");
 const { WebinarsTable } = await import("../src/components/admin/v2/communication/webinars/webinars-table.tsx");
 const { WebinarListTabs } = await import("../src/components/admin/v2/communication/webinars/webinar-list-tabs.tsx");
+const { WebinarBulkBar } = await import("../src/components/admin/v2/communication/webinars/webinar-bulk-bar.tsx");
 const { WebinarPreview } = await import("../src/components/admin/v2/communication/webinars/webinar-preview.tsx");
 
 const html = (element) => renderToStaticMarkup(element);
@@ -345,6 +348,38 @@ test("tabela: capa, tipo e sessoes, situacao, vagas, presentes '—'; o menu por
 
   const writeOnly = html(createElement(WebinarsTable, { items: [rows[1]], permissions: { canPublish: false, canWrite: true } }));
   assert.deepEqual(labels(writeOnly.split('role="menu"')[1]), ["Abrir", "Duplicar"], "sem messaging.publish nao exclui");
+});
+
+test("tabela: selecionar varios para arquivar so o encerrado, o cancelado e o arquivado, e so para quem publica", () => {
+  const rows = [
+    item(),
+    item({ id: "1c8f3c1e-2a4d-4e5f-8a9b-0c1d2e3f4a5b", situation: "ended", situationLabel: "Encerrado", situationTone: "muted", title: "Encerrada" }),
+    item({ id: "2d9f3c1e-2a4d-4e5f-8a9b-0c1d2e3f4a5b", situation: "cancelled", situationLabel: "Cancelado", situationTone: "error", title: "Cancelada" }),
+    item({ id: "3e9f3c1e-2a4d-4e5f-8a9b-0c1d2e3f4a5b", situation: "archived", situationLabel: "Arquivado", situationTone: "muted", status: "archived", title: "Arquivada" })
+  ];
+  const markup = html(createElement(WebinarsTable, { items: rows, permissions: both }));
+  const caixas = Array.from(markup.matchAll(/aria-label="Selecionar ([^"]+)"/g)).map((match) => match[1]);
+
+  assert.deepEqual(caixas, ["todos desta página", "Encerrada", "Cancelada", "Arquivada"], "a agendada nao entra na selecao");
+  assert.doesNotMatch(markup, /data-webinar-bulk-bar/, "sem nada marcado, a barra nao aparece");
+
+  const semPublicar = html(createElement(WebinarsTable, { items: rows, permissions: { canPublish: false, canWrite: true } }));
+  assert.doesNotMatch(semPublicar, /aria-label="Selecionar/, "sem messaging.publish, sem caixas");
+
+  const soAgendada = html(createElement(WebinarsTable, { items: [rows[0]], permissions: both }));
+  assert.doesNotMatch(soAgendada, /aria-label="Selecionar/, "sem nada que se arquive, a coluna nao aparece");
+});
+
+test("barra da selecao: quantos, Arquivar, Desarquivar so com arquivado marcado, e Limpar seleção", () => {
+  const um = [{ action: "archive", id: "a", title: "Encerrada", updatedAt: "2026-11-01T00:00:00Z" }];
+  const barra = html(createElement(WebinarBulkBar, { items: um, onClear() {}, onDone() {} }));
+  assert.match(barra, /role="region"/);
+  assert.equal(textOf(barra), "1 selecionado Arquivar Limpar seleção");
+
+  const misto = html(createElement(WebinarBulkBar, { items: [...um, { action: "unarchive", id: "b", title: "Arquivada", updatedAt: "2026-11-01T00:00:00Z" }, { action: "archive", id: "c", title: "Cancelada", updatedAt: "2026-11-01T00:00:00Z" }], onClear() {}, onDone() {} }));
+  assert.match(textOf(misto), /3 selecionados Desarquivar \(1\) Arquivar \(2\) Limpar seleção/);
+
+  assert.equal(html(createElement(WebinarBulkBar, { items: [], onClear() {}, onDone() {} })), "", "sem selecao, nada");
 });
 
 test("previa do card do aluno: capa 2:3, titulo, tipo, data e o botao; sem dados, os '—' e o titulo de exemplo", () => {
