@@ -135,7 +135,11 @@ export function toolbarButtonsFor(role: LiveRoomRole, settings: Pick<LiveEmbedSe
   }
 }
 
-/** A altura maxima do video que cada papel envia (D26): palco 720p/1080p, o resto 360p. */
+/**
+ * A altura maxima do video que cada papel envia (D26): palco 720p/1080p, o resto 360p. As versoes menores que saem junto
+ * (360p e 720p com o palco em 1080p, D149) e as taxas de cada uma nao passam por aqui: sao da instancia do motor
+ * (infra/jitsi/web/bunker707-degraus.js e os VIDEOQUALITY_BITRATE_* do .env dela).
+ */
 export function sendHeightFor(role: LiveRoomRole, settings: Pick<LiveEmbedSettings, "stage">): number {
   return role === "host" || role === "co_host" ? settings.stage : STUDENT_CAMERA_MAX_HEIGHT;
 }

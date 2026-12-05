@@ -151,7 +151,11 @@ test("compose do Jitsi: web, prosody, jicofo e jvb na tag stable fixada, saude e
   assert.match(web, /RESOLUTION: "\$\{RESOLUTION:-1080\}"/, "teto de captura 1080p (D26)");
   assert.match(web, /DESKTOP_SHARING_FRAMERATE_MAX: "\$\{DESKTOP_SHARING_FRAMERATE_MAX:-30\}"/, "tela compartilhada a 30 quadros");
   for (const codec of ["VP8", "VP9", "AV1"]) {
-    assert.match(web, new RegExp(`VIDEOQUALITY_BITRATE_${codec}_FULL: "\\$\\{VIDEOQUALITY_BITRATE_FULL:-4000000\\}"`), `${codec}: 1080p em ~4 Mbit/s`);
+    // Os tetos do D149: a versao do meio (720p) a 2,5 Mbit/s, e o 1080p e a tela a 8.
+    assert.match(web, new RegExp(`VIDEOQUALITY_BITRATE_${codec}_STANDARD: "\\$\\{VIDEOQUALITY_BITRATE_STANDARD:-500000\\}"`), `${codec}: 360p em 0,5 Mbit/s`);
+    assert.match(web, new RegExp(`VIDEOQUALITY_BITRATE_${codec}_HIGH: "\\$\\{VIDEOQUALITY_BITRATE_HIGH:-2500000\\}"`), `${codec}: 720p em 2,5 Mbit/s`);
+    assert.match(web, new RegExp(`VIDEOQUALITY_BITRATE_${codec}_FULL: "\\$\\{VIDEOQUALITY_BITRATE_FULL:-8000000\\}"`), `${codec}: 1080p em 8 Mbit/s`);
+    assert.match(web, new RegExp(`VIDEOQUALITY_BITRATE_${codec}_SS_HIGH: "\\$\\{VIDEOQUALITY_BITRATE_SCREEN:-8000000\\}"`), `${codec}: a tela em 8 Mbit/s`);
   }
   assert.doesNotMatch(web, /VIDEOQUALITY_MIN_HEIGHT_FOR_QUALITY_LVL/, "o objeto de niveis fica no custom-config.js (chaves com { } nao cabem na interpolacao do compose)");
 
@@ -288,7 +292,8 @@ test("custom-config.js e custom-interface_config.js, avaliados como o navegador 
   assert.equal(config.channelLastN, 9, "palco + 8 miniaturas");
   // Objetos criados dentro do vm tem o prototipo de outro "realm": compara-se o valor, nao a referencia.
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(config.videoQuality.minHeightForQualityLvl), { 360: "standard", 720: "high" });
+  // A regra das miniaturas, da grade e do palco duplo (D149); a conta de quem pede o que esta em infra-jitsi-degraus.test.
+  assert.deepEqual(plain(config.videoQuality.minHeightForQualityLvl), { 240: "standard", 480: "high" });
   assert.deepEqual(plain(config.videoQuality.codecPreferenceOrder), ["AV1", "VP9", "VP8"], "o custom-config completa o videoQuality gerado, nao o substitui");
   assert.deepEqual(plain(config.desktopSharingFrameRate), { min: 5, max: 30 });
   // A barra padrao e a minima (seguranca-02): quem abre a sala direto com o token nao compartilha a tela, nao grava e nao
@@ -308,10 +313,11 @@ test("custom-config.js e custom-interface_config.js, avaliados como o navegador 
   const generated = "config.toolbarButtons = ['microphone', 'desktop', 'recording'];\n";
   assert.match(toolbarCheck(`${generated}${customConfig}`), /cfg_ok=1/, "a nossa barra minima no fim passa");
   assert.match(toolbarCheck(generated), /FALHA config\.js barra padrao com 'desktop'/, "a barra do host no config.js servido falha");
-  // Os dois arquivos so atribuem: nada de fetch, script ou acesso a window. As unicas excecoes sao os quatro carregadores
+  // Os dois arquivos so atribuem: nada de fetch, script ou acesso a window. As unicas excecoes sao os carregadores
   // nossos, cada um entre as suas marcas (uma vez so): o do CSS (docs/31 §3), que so le o hash e cria um <link> para um
-  // caminho desta origem, o dos participantes simulados (docs/30 D120) e o do modo da gravacao (docs/30 D125), que so
-  // leem o hash e criam a tag de script para um caminho desta origem.
+  // caminho desta origem, o dos participantes simulados (docs/30 D120), o do modo da gravacao (docs/30 D125), o da
+  // gravacao no computador (docs/30 D141) e o dos degraus do video (docs/30 D149, conferido em
+  // infra-jitsi-degraus.guard), que so leem o hash e criam a tag de script para um caminho desta origem.
   assert.equal(customConfig.split("bunker707:css-loader:inicio").length, 2, "uma marca de inicio so: nada se esconde num segundo bloco");
   const loader = /\/\/ bunker707:css-loader:inicio\n([\s\S]*?)\/\/ bunker707:css-loader:fim\n/.exec(customConfig);
   assert.ok(loader, "o carregador do CSS fica entre as marcas bunker707:css-loader");
@@ -334,7 +340,9 @@ test("custom-config.js e custom-interface_config.js, avaliados como o navegador 
   assert.equal(customInterface.split("bunker707:gravador-fundo:inicio").length, 2, "uma marca de inicio so no trecho do fundo do palco");
   const stageBackground = /\/\/ bunker707:gravador-fundo:inicio\n([\s\S]*?)\/\/ bunker707:gravador-fundo:fim\n/.exec(customInterface);
   assert.ok(stageBackground, "o trecho do fundo do palco fica entre as marcas bunker707:gravador-fundo");
-  for (const source of [customConfig.replace(loader[0], "").replace(audienceLoader[0], "").replace(recordingLoader[0], "").replace(localLoader[0], ""), customInterface.replace(stageBackground[0], "")]) assert.doesNotMatch(source, /\b(fetch|XMLHttpRequest|document|window|location|import|require)\b/);
+  const layersLoader = /\/\/ bunker707:degraus-loader:inicio\n([\s\S]*?)\/\/ bunker707:degraus-loader:fim\n/.exec(customConfig);
+  assert.ok(layersLoader, "o carregador dos degraus do video fica entre as marcas bunker707:degraus-loader");
+  for (const source of [customConfig.replace(loader[0], "").replace(audienceLoader[0], "").replace(recordingLoader[0], "").replace(localLoader[0], "").replace(layersLoader[0], ""), customInterface.replace(stageBackground[0], "")]) assert.doesNotMatch(source, /\b(fetch|XMLHttpRequest|document|window|location|import|require)\b/);
   assert.doesNotMatch(
     stageBackground[1],
     /\b(fetch|XMLHttpRequest|document|window|import|require|eval|innerHTML|src|WebSocket|EventSource|sendBeacon|navigator|Function|setTimeout|setInterval|postMessage|localStorage)\b|location\.(href|replace|assign)|https?:|wss?:/,
@@ -546,6 +554,30 @@ test("deploy-meet poe o bunker_presence_guard e o bunker_ghost_guard na lista do
   assert.equal(passo(""), `set XMPP_MUC_MODULES=${todos}\nfim`, "sem a linha: o padrao de antes mais os dois");
   assert.equal(passo("token_affiliation,bunker_room_guard,outro"), "set XMPP_MUC_MODULES=token_affiliation,bunker_room_guard,outro,bunker_presence_guard,bunker_ghost_guard\nfim", "um modulo a mais fica");
   assert.equal(passo("token_affiliation,bunker_ghost_guard,bunker_presence_guard,bunker_room_guard"), "fim", "ja estao: nada muda e o prosody nao e recriado");
+});
+
+test("deploy-meet troca os tetos de bitrate de antes pelos do D149 no .env de um servidor que ja existia; um valor escolhido a mao fica", () => {
+  const start = deploySource.indexOf("    for teto in VIDEOQUALITY_BITRATE_HIGH=");
+  const end = deploySource.indexOf("    done\n", start) + "    done\n".length;
+  assert.ok(start > 0 && end > start, "o passo esta no deploy.sh");
+  const meetBranch = deploySource.slice(deploySource.indexOf('elif [ "$role" = "meet" ]; then'));
+  assert.ok(meetBranch.indexOf("for teto in VIDEOQUALITY_BITRATE_HIGH=") > 0, "no ramo do meet");
+  assert.ok(meetBranch.indexOf("for teto in VIDEOQUALITY_BITRATE_HIGH=") < meetBranch.indexOf("up -d --force-recreate --no-deps web"), "antes de recriar o web, que gera o config.js com o .env");
+  // O get_env de mentira le o .env de um arquivo; o set_env so anota o que gravaria.
+  const passo = (env) => {
+    const script = `get_env() { printf '%s' "$ENV_ATUAL" | grep -E "^$3=" | head -n1 | cut -d= -f2-; }\nset_env() { echo "set $3=$4"; }\ntarget=t; envf=e\n${deploySource.slice(start, end)}echo fim`;
+    return spawnSync("bash", ["-c", script], { encoding: "utf8", env: { ...process.env, ENV_ATUAL: env } }).stdout.trim();
+  };
+  const antes = "VIDEOQUALITY_BITRATE_LOW=200000\nVIDEOQUALITY_BITRATE_STANDARD=500000\nVIDEOQUALITY_BITRATE_HIGH=1500000\nVIDEOQUALITY_BITRATE_FULL=4000000\nVIDEOQUALITY_BITRATE_SCREEN=4000000\n";
+  assert.equal(passo(antes), "set VIDEOQUALITY_BITRATE_HIGH=2500000\nset VIDEOQUALITY_BITRATE_FULL=8000000\nset VIDEOQUALITY_BITRATE_SCREEN=8000000\nfim", "o servidor de hoje: os tres mudam, low e standard ficam");
+  assert.equal(passo(antes.replaceAll("4000000", "8000000").replace("1500000", "2500000")), "fim", "ja com os valores novos: nada muda");
+  assert.equal(passo("VIDEOQUALITY_BITRATE_HIGH=1800000\nVIDEOQUALITY_BITRATE_FULL=6000000\nVIDEOQUALITY_BITRATE_SCREEN=4000000\n"), "set VIDEOQUALITY_BITRATE_SCREEN=8000000\nfim", "valor escolhido a mao fica; so o de antes e trocado");
+  assert.equal(passo("JVB_PORT=10000\n"), "fim", "sem as linhas: vale o padrao do compose, nada a gravar");
+  // O exemplo e o compose dizem o mesmo que o passo grava.
+  for (const [key, value] of [["VIDEOQUALITY_BITRATE_HIGH", "2500000"], ["VIDEOQUALITY_BITRATE_FULL", "8000000"], ["VIDEOQUALITY_BITRATE_SCREEN", "8000000"]]) {
+    assert.match(envExample, new RegExp(`^${key}=${value}$`, "m"), `${key} no .env.example`);
+    assert.ok(composeSource.includes(`\${${key}:-${value}}`), `${key}: o padrao do compose`);
+  }
 });
 
 test("licenca e atribuicao ficam no repositorio, nao na tela: LICENSE-jitsi (Apache 2.0), NOTICE e a copia do mod_token_affiliation", () => {

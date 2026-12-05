@@ -39,9 +39,13 @@ config.giphy = { enabled: false };
 // Cada um recebe no maximo o palco + 8 miniaturas (quem falou por ultimo).
 config.channelLastN = 9;
 
-// Miniatura pequena recebe 180p; maior, 360p; o palco, o maximo (D26).
+// O tamanho pedido para cada miniatura, para cada video da grade e para os dois do palco duplo (D26 e D149): com menos
+// de 240 px de altura pede a versao de 180p; de 240 px em diante, a de 360p; de 480 px em diante, a de 720p. Assim
+// nenhum video e esticado mais que um terco alem do tamanho recebido. Esta chave nao vale para o palco: nele o motor
+// pede pela altura por conta propria (ate 360 px, 360p; ate 720 px, 720p; acima, o maximo), e a tela compartilhada no
+// palco vem sempre no maximo. A versao de 720p de quem apresenta e a do arquivo dos degraus, mais abaixo.
 config.videoQuality = config.videoQuality || {};
-config.videoQuality.minHeightForQualityLvl = { 360: 'standard', 720: 'high' };
+config.videoQuality.minHeightForQualityLvl = { 240: 'standard', 480: 'high' };
 
 // Tela compartilhada a 30 quadros (mouse e escrita fluidos); 15 na outra opcao do card Qualidade.
 config.desktopSharingFrameRate = { min: 5, max: 30 };
@@ -158,3 +162,25 @@ config.localRecording = { disable: false };
     }
 })();
 // bunker707:local-loader:fim
+
+// Bunker707: os degraus do video de quem apresenta (docs/30 D149). Como os carregadores acima, so no iframe do nosso app
+// (a chave config.bunkerTheme no hash) e nunca no gravador. O arquivo troca as duas versoes menores do video de 1080p
+// por 360p e 720p, para a imagem nao cair de 1080p direto para 360p; so age no navegador de quem envia video de 1080p,
+// e sem ele o motor segue com os tamanhos dele. So cria a tag de script para um caminho desta origem, com o nome da tag
+// nunca escrito com os sinais de menor e maior.
+// bunker707:degraus-loader:inicio
+(function () {
+    if (typeof document === 'undefined' || typeof window === 'undefined') { return; }
+    try {
+        var hash = String((window.location && window.location.hash) || '');
+        if (!/config\.bunkerTheme=/.test(hash) || /config\.iAmRecorder=(?:%22|"|%27|')?true\b/.test(hash)) { return; }
+        var script = document.createElement('script');
+        // O v e o comeco do sha256 do arquivo (a guarda da infra confere e diz o valor novo), como no CSS.
+        script.src = '/libs/bunker707-degraus.js?v=2282a62f';
+        script.async = true;
+        (document.head || document.documentElement).appendChild(script);
+    } catch (e) {
+        // Sem o arquivo, o motor segue com os tamanhos dele.
+    }
+})();
+// bunker707:degraus-loader:fim
