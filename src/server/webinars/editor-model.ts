@@ -476,7 +476,7 @@ export const WEBINAR_ADMIN_COPY = {
     qualityScreenOptions: { 15: "1080p a 15 quadros", 30: "1080p a 30 quadros" },
     qualityScreenHint: "15 quadros usa menos banda, com a mesma nitidez para texto parado.",
     qualityStage: "Câmera do palco",
-    qualityStageHint1080: "Com 1080p no palco, cada aluno recebe cerca de 5 a 8 Mbit/s. Meta do servidor atual: cerca de 30 a 40 alunos com câmera.",
+    qualityStageHint1080: "Com 1080p no palco, cada aluno recebe até cerca de 9 Mbit/s numa tela grande; numa tela menor, a versão de 720p, até 2,5 Mbit/s. Meta do servidor atual: cerca de 15 alunos recebendo em 1080p.",
     qualityFixed: ["Miniaturas: até 360p (180p na fileira pequena, automático).", "Câmera dos alunos: até 360p.", "Gravação: 1080p."],
     questions: "Perguntas",
     reactions: "Reações",
