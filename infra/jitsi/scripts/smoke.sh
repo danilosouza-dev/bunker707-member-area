@@ -31,6 +31,13 @@ plateia_sha=$(sha256sum "$plateia_file" | cut -c1-64); plateia_v=${plateia_sha:0
 # O modo da gravacao (docs/30 A63 e D125): o mesmo ?v= pelo sha256, no arquivo de /libs.
 gravacao_file="$(dirname -- "$0")/../web/bunker707-gravacao.js"
 gravacao_sha=$(sha256sum "$gravacao_file" | cut -c1-64); gravacao_v=${gravacao_sha:0:8}
+# Os degraus do video de quem apresenta (docs/30 D149): o mesmo ?v= pelo sha256, no arquivo de /libs.
+degraus_file="$(dirname -- "$0")/../web/bunker707-degraus.js"
+degraus_sha=$(sha256sum "$degraus_file" | cut -c1-64); degraus_v=${degraus_sha:0:8}
+# Os tetos de bitrate que o config.js servido tem de trazer (o .env desta maquina; sem a linha, o padrao do compose).
+bitrate_high=$(env_value VIDEOQUALITY_BITRATE_HIGH 2500000)
+bitrate_full=$(env_value VIDEOQUALITY_BITRATE_FULL 8000000)
+bitrate_screen=$(env_value VIDEOQUALITY_BITRATE_SCREEN 8000000)
 
 ok()    { printf '  ok   %-40s %s\n' "$1" "$2"; }
 falha() { printf '  FALHA %-40s %s\n' "$1" "$2"; failures=$((failures + 1)); }
@@ -69,6 +76,10 @@ for local_name in bunker707-local.js bunker707-local-worker.js; do
     served_sha=$(curl -sS "${insecure[@]}" --max-time 20 "$public_url/libs/$local_name?v=${local_sha:0:8}" 2>/dev/null | sha256sum | cut -c1-64)
     if [ "$served_sha" = "$local_sha" ]; then ok "libs/$local_name (conteudo)" "sha256 ${local_sha:0:8}"; else falha "libs/$local_name (conteudo)" "o servido nao e o do commit (esperado ${local_sha:0:8}, veio ${served_sha:0:8}): o web foi recriado?"; fi
 done
+# Os degraus do video de quem apresenta (docs/30 D149): o arquivo servido e o do commit.
+check "libs/bunker707-degraus.js (os degraus do video)" 200 "$public_url/libs/bunker707-degraus.js"
+served_sha=$(curl -sS "${insecure[@]}" --max-time 20 "$public_url/libs/bunker707-degraus.js?v=$degraus_v" 2>/dev/null | sha256sum | cut -c1-64)
+if [ "$served_sha" = "$degraus_sha" ]; then ok "libs/bunker707-degraus.js (conteudo)" "sha256 $degraus_v"; else falha "libs/bunker707-degraus.js (conteudo)" "o servido nao e o do commit (esperado $degraus_v, veio ${served_sha:0:8}): o web foi recriado?"; fi
 # Sem o upgrade do websocket o prosody responde com texto ou 4xx; 502/503 seria o nginx sem chegar nele.
 check "websocket (caminho ate o prosody)" "200|400|404|426" "$public_url/xmpp-websocket"
 
@@ -87,7 +98,7 @@ printf '%s' "$last" | grep -q 'false' || { brand_ok=0; falha "interface_config.j
 [ "$brand_ok" = 1 ] && ok "interface_config.js" "custom-interface_config.js no fim, sem a marca"
 cfg=$(curl -sS "${insecure[@]}" --max-time 20 "$public_url/config.js" 2>/dev/null || true)
 cfg_ok=1
-for expr in 'config.videoQuality.codecPreferenceOrder = ["VP8"' "config.videoQuality.screenshareCodec = 'VP8'" "config.disableChat = true" "config.readOnlyName = true" "config.hideConferenceTimer = true" "config.channelLastN = 9" "css/bunker707.css?v=$css_v" "libs/bunker707-plateia.js?v=$plateia_v" "libs/bunker707-gravacao.js?v=$gravacao_v"; do
+for expr in 'config.videoQuality.codecPreferenceOrder = ["VP8"' "config.videoQuality.screenshareCodec = 'VP8'" "config.disableChat = true" "config.readOnlyName = true" "config.hideConferenceTimer = true" "config.channelLastN = 9" "css/bunker707.css?v=$css_v" "libs/bunker707-plateia.js?v=$plateia_v" "libs/bunker707-gravacao.js?v=$gravacao_v" "libs/bunker707-degraus.js?v=$degraus_v" "config.videoQuality.vp8.maxBitratesVideo.high = $bitrate_high;" "config.videoQuality.vp8.maxBitratesVideo.fullHd = $bitrate_full;" "config.videoQuality.vp8.maxBitratesVideo.ssHigh = $bitrate_screen;"; do
     printf '%s' "$cfg" | grep -qF "$expr" || { cfg_ok=0; falha "config.js" "falta: $expr"; }
 done
 # A barra padrao servida e a minima (docs/30 §8.1): a ultima toolbarButtons nao tem tela, gravar, seguranca nem a lista.

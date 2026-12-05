@@ -129,6 +129,15 @@ elif [ "$role" = "meet" ]; then
     if [ "$muc_wanted" != "$muc_modules" ]; then
         set_env "$target" "$envf" XMPP_MUC_MODULES "$muc_wanted"
     fi
+    # Os tetos de bitrate do video (docs/30 D149): o .env de um servidor que ja existia guarda os valores de quando foi
+    # gerado, e o compose so usa o padrao novo quando a linha nao existe. So o valor de antes e trocado pelo novo; um
+    # valor escolhido a mao fica como esta. O web e recriado mais abaixo e gera o config.js com os valores novos.
+    for teto in VIDEOQUALITY_BITRATE_HIGH=1500000=2500000 VIDEOQUALITY_BITRATE_FULL=4000000=8000000 VIDEOQUALITY_BITRATE_SCREEN=4000000=8000000; do
+        teto_chave="${teto%%=*}"; teto_novo="${teto##*=}"; teto_antes="${teto#*=}"; teto_antes="${teto_antes%%=*}"
+        if [ "$(get_env "$target" "$envf" "$teto_chave")" = "$teto_antes" ]; then
+            set_env "$target" "$envf" "$teto_chave" "$teto_novo"
+        fi
+    done
     jvb_port=$(get_env "$target" "$envf" JVB_PORT); jvb_port="${jvb_port:-10000}"
     log "Pastas dos volumes (uid 1000) e portas no ufw: UDP $jvb_port (midia) e TCP 5222 (so o Jibri; o firewall da Hetzner limita a origem)"
     remote "bash infra/jitsi/scripts/volumes.sh"
