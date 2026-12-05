@@ -142,10 +142,10 @@ test("o selo de quem assiste agora fica no palco, ao lado do selo do momento (do
 
   // Com o "Ao vivo" ligado pela equipe (D10): logo depois do selo vermelho, na mesma fileira de cima a esquerda.
   const aoVivo = caixa(render(room.WebinarRoom, { ...props, payload: payload({}, { showLiveBadge: true }) }));
-  assert.match(aoVivo, /data-testid="room-on-air">[\s\S]*?<\/span><\/span><span class="[^"]*" data-testid="room-present"/, "o numero vem logo depois do Ao vivo");
+  assert.match(aoVivo, /data-testid="room-on-air"[^>]*>[\s\S]*?<\/span><\/span><span class="[^"]*" data-testid="room-present"/, "o numero vem logo depois do Ao vivo");
   const [, classes, titulo, dentro] = selo(aoVivo) ?? [];
   assert.equal(titulo, "2 assistindo agora", "a frase inteira no title");
-  assert.ok((classes ?? "").split(" ").includes("pointer-events-none") && (classes ?? "").includes("bg-black/60") && (classes ?? "").split(" ").includes("tabular-nums"), `a pilula neutra sobre o video, sem receber o toque: ${classes}`);
+  assert.ok((classes ?? "").split(" ").includes("pointer-events-none") && (classes ?? "").split(" ").includes("bg-black/35") && (classes ?? "").split(" ").includes("tabular-nums"), `a pilula neutra e translucida sobre o video (docs/30 D151), sem receber o toque: ${classes}`);
   assert.match(dentro ?? "", /^<svg[^>]*lucide-users[^>]*aria-hidden="true"[\s\S]*?<\/svg><span aria-hidden="true">2<\/span><span class="sr-only">2 assistindo agora$/, "o icone de pessoas, o numero para quem ve e a frase para o leitor de tela");
   assert.equal((aoVivo.match(/data-testid="room-present"/g) ?? []).length, 1, "uma vez so");
 
@@ -173,13 +173,19 @@ test("selos do palco da gravada (V2-4, a regra D10): Ao vivo so com a decisao da
 
   // O tempo no ar anda pelo relogio do aparelho (RoomElapsed): aqui so a forma.
   const aoVivo = caixa(render(room.WebinarRoom, { ...props, payload: payload({}, { showLiveBadge: true }) }));
-  assert.match(aoVivo, /data-room-badges="top"><span class="[^"]*bg-room-accent[^"]*" data-testid="room-on-air">/, "o Ao vivo vermelho em cima a esquerda");
-  assert.match(aoVivo, /<span class="max-sm:sr-only">Ao vivo · <\/span><span class="tabular-nums">[0-9:]+<\/span>/, "o tempo no ar; no celular so o tempo (a frase para o leitor de tela)");
+  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra (docs/30 D151): a pilula translucida, o vermelho so no ponto.
+  assert.match(aoVivo, /data-room-badges="top"><span class="[^"]*bg-black\/35[^"]*" data-testid="room-on-air" title="Ao vivo">/, "o tempo no ar em cima a esquerda, na pilula translucida");
+  assert.doesNotMatch(aoVivo.match(/<span class="([^"]*)" data-testid="room-on-air"/)?.[1] ?? "bg-room-accent", /bg-room-accent/, "a pilula nao e mais vermelha");
+  assert.match(
+    aoVivo,
+    /data-testid="room-on-air" title="Ao vivo"><span aria-hidden="true" class="[^"]*\bbg-room-accent\b[^"]*"><\/span><span class="sr-only">Ao vivo · <\/span><span class="tabular-nums">[0-9:]+<\/span><\/span>/,
+    "o ponto vermelho e o tempo; a palavra so para o leitor de tela"
+  );
   assert.doesNotMatch(aoVivo, /Sessão das/);
   assert.match(aoVivo, /data-room-badge="presenter"[\s\S]*?>Danilo Souza · Apresentador</);
 
   const sessao = caixa(render(room.WebinarRoom, { ...props, payload: payload({}, { showLiveBadge: false }) }));
-  assert.match(sessao, /data-room-badges="top"><span class="[^"]*bg-black\/60[^"]*">Sessão das 19:58 · <span class="tabular-nums">[0-9:]+<\/span><\/span>/, "sem a decisao, Sessao das 19:58 e o tempo, neutro sobre o video");
+  assert.match(sessao, /data-room-badges="top"><span class="[^"]*bg-black\/35[^"]*">Sessão das 19:58 · <span class="tabular-nums">[0-9:]+<\/span><\/span>/, "sem a decisao, Sessao das 19:58 e o tempo, neutro sobre o video");
   assert.doesNotMatch(sessao, /Ao vivo|room-on-air/, "sem a decisao, nada de Ao vivo");
 
   const espera = caixa(render(room.WebinarRoom, { ...props, payload: payload({}, { offsetMs: -4 * MIN, roomPhase: "waiting", scheduledAt: new Date(T0 + 4 * MIN).toISOString(), showLiveBadge: false }) }));
