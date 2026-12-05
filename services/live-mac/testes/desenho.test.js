@@ -11,6 +11,10 @@ const Module = require('node:module');
 const os = require('node:os');
 const path = require('node:path');
 
+// O aplicativo so existe no Mac, e o codigo escolhe pelo sistema (o ⌘ dos atalhos, a pasta Filmes): estes testes rodam como
+// no Mac tambem na CI, que e Linux.
+Object.defineProperty(process, 'platform', { ...Object.getOwnPropertyDescriptor(process, 'platform'), value: 'darwin' });
+
 // O monitor compartilhado e a mesa digitalizadora a esquerda dele, como na mesa do produtor.
 const MONITOR = { id: 1, label: 'AG323FWG3R3', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 25, width: 1920, height: 1055 }, size: { width: 1920, height: 1080 }, scaleFactor: 1 };
 const MESA = { id: 3, label: 'PD116', bounds: { x: -960, y: 0, width: 960, height: 540 }, size: { width: 960, height: 540 }, scaleFactor: 2 };

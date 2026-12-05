@@ -9,6 +9,10 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const Module = require('node:module');
 
+// O aplicativo so existe no Mac, e o codigo escolhe pelo sistema (o ⌘ dos atalhos, a pasta Filmes): estes testes rodam como
+// no Mac tambem na CI, que e Linux.
+Object.defineProperty(process, 'platform', { ...Object.getOwnPropertyDescriptor(process, 'platform'), value: 'darwin' });
+
 const displays = [
   { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 25, width: 1920, height: 985 } },
   { id: 2, bounds: { x: 1920, y: 0, width: 1280, height: 720 }, workArea: { x: 1920, y: 25, width: 1280, height: 695 } }
