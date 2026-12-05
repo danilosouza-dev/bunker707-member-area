@@ -17,7 +17,7 @@ import { RoomWideHidden } from "./screen/room-wide-hidden";
 // ultimo, "Gravando" enquanto o gravador grava; embaixo a esquerda, "{nome} · Apresentador"; embaixo a direita,
 // "Assistente" com o Assistente de IA ligado, so a partir de lg (no celular o canto e do Modo cinema) e sempre antes da
 // coluna de miniaturas do iframe (--room-video-right, room-layout-model.ts). Pilulas de 32 px (26 px abaixo de lg).
-// Translucidas (docs/30 D151, docs/31 §23): a aula vai inteira dentro da imagem (a tela, a camera flutuante, o desenho),
+// Translucidas (docs/30 D155, docs/31 §23): a aula vai inteira dentro da imagem (a tela, a camera flutuante, o desenho),
 // entao o selo fica onde sempre ficou e deixa ver o que esta atras: o fundo com pouca tinta, sem desfoque, e a sombra
 // do texto para ler sobre um slide claro. O "ao vivo" e o ponto vermelho, sem a palavra: a frase inteira ("Ao vivo ·
 // 00:42:10") fica no title e para o leitor de tela. Nada aqui recebe o toque: o video por baixo continua clicavel. O
@@ -71,7 +71,7 @@ const PILL =
 const DOT = "inline-block size-1.5 shrink-0 rounded-full lg:size-2";
 /**
  * Sobre o video e igual nos dois temas: o tempo no ar, quem assiste, o "Gravando", a "Sessão das 20:00" e o "Replay".
- * Translucida (docs/30 D151): o fundo deixa ver o que esta atras, sem desfoque (o desfoque esconderia a imagem), e a
+ * Translucida (docs/30 D155): o fundo deixa ver o que esta atras, sem desfoque (o desfoque esconderia a imagem), e a
  * sombra do texto guarda a leitura sobre um slide claro.
  */
 const ON_VIDEO = "bg-black/35 font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.65)]";

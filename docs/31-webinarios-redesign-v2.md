@@ -806,7 +806,7 @@ na Live ao vivo. As decisões estão no `docs/30` (D124, §6.9 e as perguntas A5
 - **Confirmação**: o cartão **Gravação** do ⋯ diz o que o próprio gravador aplicou ("O gravador está gravando só a tela compartilhada e a voz de quem apresenta." ou "O gravador está gravando a sala, como os alunos veem.").
 - **Largura**: a barra ganha um círculo; com o painel aberto de 1024 a 1279 px, o **Lançar enquete** continua saindo (o ⋯ › Enquetes faz o mesmo).
 
-## 23. Os selos do palco translúcidos (05/12/2026, `docs/30` D151)
+## 23. Os selos do palco translúcidos (05/12/2026, `docs/30` D155)
 
 Pedido do produtor: a aula vai inteira dentro da imagem da tela compartilhada (a tela, a câmera flutuante, o desenho), e o selo vermelho do "Ao vivo" com o tempo e o número de pessoas tapavam um pedaço dela, no celular e no computador. Os selos continuam no lugar de sempre, por cima do palco; o que muda é que dá para ver o que está atrás. Vale sobre V2-4, V2-11 e o §11.5 nesse ponto. Sem migração e nada na `infra/`: os selos são da página (`room-stage-badges.tsx`), nunca da folha do motor.
 

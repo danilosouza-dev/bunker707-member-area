@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./support/transpile-tsx.mjs";
 
-// Os selos do palco deixam ver o que esta atras (docs/30 D151, docs/31 §23; docs/18 §2.2), no Node com react-dom/server:
+// Os selos do palco deixam ver o que esta atras (docs/30 D155, docs/31 §23; docs/18 §2.2), no Node com react-dom/server:
 // a aula vai inteira dentro da imagem (a tela, a camera flutuante, o desenho), e o selo fixo por cima dela nao pode
 // tapar nada. Cada selo continua no lugar de sempre, com o fundo translucido e sem desfoque; o "ao vivo" e o ponto
 // vermelho com o tempo, sem a palavra, e a frase inteira fica no title e para o leitor de tela; nenhum selo recebe o

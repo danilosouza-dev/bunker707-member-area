@@ -605,7 +605,7 @@ test("no ar: o palco 16:9 com 'Ao vivo · 00:42:10', o selo de quem assiste agor
   assert.ok(palcoInicio > 0 && palco.length > 0, "o palco");
   assert.doesNotMatch(cabecalho, /Ao vivo|Gravando|room-on-air|live-recording/, "nenhum selo no cabecalho");
   assert.match(palco, /data-testid="room-on-air" title="Ao vivo · 00:42:10"/, "o Ao vivo no palco, a frase inteira no title");
-  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra, em toda largura (docs/30 D151): o selo fica por cima da
+  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra, em toda largura (docs/30 D155): o selo fica por cima da
   // imagem e ocupa o minimo; a frase inteira continua para o leitor de tela.
   assert.match(
     palco,

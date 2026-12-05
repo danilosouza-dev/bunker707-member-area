@@ -145,7 +145,7 @@ test("o selo de quem assiste agora fica no palco, ao lado do selo do momento (do
   assert.match(aoVivo, /data-testid="room-on-air"[^>]*>[\s\S]*?<\/span><\/span><span class="[^"]*" data-testid="room-present"/, "o numero vem logo depois do Ao vivo");
   const [, classes, titulo, dentro] = selo(aoVivo) ?? [];
   assert.equal(titulo, "2 assistindo agora", "a frase inteira no title");
-  assert.ok((classes ?? "").split(" ").includes("pointer-events-none") && (classes ?? "").split(" ").includes("bg-black/35") && (classes ?? "").split(" ").includes("tabular-nums"), `a pilula neutra e translucida sobre o video (docs/30 D151), sem receber o toque: ${classes}`);
+  assert.ok((classes ?? "").split(" ").includes("pointer-events-none") && (classes ?? "").split(" ").includes("bg-black/35") && (classes ?? "").split(" ").includes("tabular-nums"), `a pilula neutra e translucida sobre o video (docs/30 D155), sem receber o toque: ${classes}`);
   assert.match(dentro ?? "", /^<svg[^>]*lucide-users[^>]*aria-hidden="true"[\s\S]*?<\/svg><span aria-hidden="true">2<\/span><span class="sr-only">2 assistindo agora$/, "o icone de pessoas, o numero para quem ve e a frase para o leitor de tela");
   assert.equal((aoVivo.match(/data-testid="room-present"/g) ?? []).length, 1, "uma vez so");
 
@@ -173,7 +173,7 @@ test("selos do palco da gravada (V2-4, a regra D10): Ao vivo so com a decisao da
 
   // O tempo no ar anda pelo relogio do aparelho (RoomElapsed): aqui so a forma.
   const aoVivo = caixa(render(room.WebinarRoom, { ...props, payload: payload({}, { showLiveBadge: true }) }));
-  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra (docs/30 D151): a pilula translucida, o vermelho so no ponto.
+  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra (docs/30 D155): a pilula translucida, o vermelho so no ponto.
   assert.match(aoVivo, /data-room-badges="top"><span class="[^"]*bg-black\/35[^"]*" data-testid="room-on-air" title="Ao vivo">/, "o tempo no ar em cima a esquerda, na pilula translucida");
   assert.doesNotMatch(aoVivo.match(/<span class="([^"]*)" data-testid="room-on-air"/)?.[1] ?? "bg-room-accent", /bg-room-accent/, "a pilula nao e mais vermelha");
   assert.match(
