@@ -1,6 +1,6 @@
 // As capturas nativas do Live Bunker707 (docs/30 D145), pelo proprio Mac, escritas no stdout em pedacos float32, 48 kHz:
-// - `captura voz <nome>`: o microfone escolhido na sala pela captura de voz da Apple (o Isolamento de Voz do Mac vale
-//   aqui), sem o ganho automatico, mono. Sem o nome, ou sem um aparelho com esse nome, o microfone padrao do Mac.
+// - `captura voz <nome>`: o microfone escolhido na sala, direto do aparelho e limpo pelo Isolamento de Som da Apple em duas
+//   passagens (so a voz fica), mono. Sem o nome, ou sem um aparelho com esse nome, o microfone padrao do Mac.
 // - `captura som`: o som do computador (o que se compartilha junto com a tela), estereo intercalado, sem o som do proprio
 //   aplicativo (as vozes da sala nao voltam). Precisa da permissao de Gravacao de tela.
 // Param quando o stdin fecha. No stderr, so avisos curtos.
@@ -39,6 +39,53 @@ func inputDevice(named wanted: String) -> AudioDeviceID? {
   return nil
 }
 
+/* A limpeza do microfone: o Isolamento de Som da Apple (AUSoundIsolation, macOS 13+, o mesmo recurso do "Remover ruido de
+   fundo" do ScreenFlow), no tipo Voz, duas vezes em serie. Medido em 04/12/2026 no microfone de quem apresenta: uma passagem
+   tira o ambiente e deixa restos baixos do que parece boca (mastigar, pegar no braco do microfone); a segunda apaga esses
+   restos, e a voz sai no nivel em que entrou. Cada passagem atrasa o som 56 ms (112 ms no total). A captura de voz das
+   chamadas (setVoiceProcessingEnabled), usada antes, entregava a voz uns 11 dB mais alta, estourando, mesmo sem o ganho
+   automatico. A unidade so funciona pela interface classica (AudioUnitRender com retorno de entrada): dentro do grafo do
+   AVAudioEngine o motor nao liga (-10875) e pelo renderBlock ela fica sem entrada (-10876). */
+let ISOLATION_PASSES = 2
+final class IsolationFeed { var source: UnsafeMutablePointer<Float>? }
+struct IsolationStage { let unit: AudioUnit; let feed: IsolationFeed; let out: AVAudioPCMBuffer }
+let isolationPull: AURenderCallback = { refCon, _, _, _, frames, ioData in
+  let feed = Unmanaged<IsolationFeed>.fromOpaque(refCon).takeUnretainedValue()
+  guard let ioData, let source = feed.source else { return noErr }
+  let list = UnsafeMutableAudioBufferListPointer(ioData)
+  if let target = list[0].mData { memcpy(target, source, Int(frames) * 4) } else { list[0].mData = UnsafeMutableRawPointer(source) }
+  list[0].mDataByteSize = frames * 4
+  return noErr
+}
+
+/** Uma passagem do Isolamento de Som pronta para tratar som mono nesse ritmo, ou nulo se o Mac nao a entregar. */
+func isolationStage(format: AVAudioFormat) -> IsolationStage? {
+  var desc = AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_AUSoundIsolation, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
+  var created: AudioUnit?
+  guard let component = AudioComponentFindNext(nil, &desc), AudioComponentInstanceNew(component, &created) == noErr, let unit = created else { return nil }
+  let size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+  var wanted = AudioStreamBasicDescription()
+  var wantedSize = size
+  // O formato de fabrica da unidade ja e float, um canal: so o ritmo muda.
+  AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &wanted, &wantedSize)
+  wanted.mSampleRate = format.sampleRate
+  wanted.mChannelsPerFrame = 1
+  var maxFrames: UInt32 = 4096
+  let feed = IsolationFeed()
+  var callback = AURenderCallbackStruct(inputProc: isolationPull, inputProcRefCon: Unmanaged.passRetained(feed).toOpaque())
+  let ok = AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &wanted, size) == noErr
+    && AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &wanted, size) == noErr
+    && AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &maxFrames, 4) == noErr
+    && AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr
+    && AudioUnitSetParameter(unit, kAUSoundIsolationParam_SoundToIsolate, kAudioUnitScope_Global, 0, AudioUnitParameterValue(kAUSoundIsolationSoundType_Voice), 0) == noErr
+    && AudioUnitSetParameter(unit, kAUSoundIsolationParam_WetDryMixPercent, kAudioUnitScope_Global, 0, 100, 0) == noErr
+    && AudioUnitInitialize(unit) == noErr
+  guard ok, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else { AudioComponentInstanceDispose(unit); return nil }
+  return IsolationStage(unit: unit, feed: feed, out: out)
+}
+
+var voiceMode = "direto"
+
 func startVoice(_ wanted: String) {
 do {
   if let device = inputDevice(named: wanted), let unit = input.audioUnit {
@@ -48,20 +95,45 @@ do {
   } else {
     say("microfone padrao (sem \"\(wanted)\")")
   }
-  try input.setVoiceProcessingEnabled(true)
-  input.isVoiceProcessingAGCEnabled = false
-  if #available(macOS 14.0, *) {
-    // Sem abaixar o som dos outros programas (a musica ou o video que se compartilha).
-    input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
-  }
   let format = input.outputFormat(forBus: 0)
-  converter = AVAudioConverter(from: AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!, to: out)
+  let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
+  var stages: [IsolationStage] = []
+  for _ in 0..<ISOLATION_PASSES { if let stage = isolationStage(format: mono) { stages.append(stage) } }
+  // Sem as duas passagens (um Mac antigo, ou a unidade recusou o formato), o microfone vai direto, sem limpeza.
+  if stages.count < ISOLATION_PASSES { stages = [] }
+  voiceMode = stages.isEmpty ? "direto" : "isolado"
+  converter = AVAudioConverter(from: mono, to: out)
   say("pronto \(format.sampleRate)")
+  say("modo \(voiceMode)")
+  var sampleTime = 0.0
   input.installTap(onBus: 0, bufferSize: 480, format: format) { buffer, _ in
     guard let data = buffer.floatChannelData, buffer.frameLength > 0, let conv = converter else { return }
-    let mono = AVAudioPCMBuffer(pcmFormat: conv.inputFormat, frameCapacity: buffer.frameLength)!
-    mono.frameLength = buffer.frameLength
-    memcpy(mono.floatChannelData![0], data[0], Int(buffer.frameLength) * 4)
+    let clean = AVAudioPCMBuffer(pcmFormat: conv.inputFormat, frameCapacity: buffer.frameLength)!
+    clean.frameLength = buffer.frameLength
+    let target = clean.floatChannelData![0]
+    let total = Int(buffer.frameLength)
+    var offset = 0
+    // Em pedacos de ate 480 quadros: o tap entrega blocos maiores do que a unidade aceita de uma vez.
+    while offset < total {
+      let count = min(480, total - offset)
+      let raw = data[0] + offset
+      var current = raw
+      for stage in stages {
+        stage.feed.source = current
+        var flags = AudioUnitRenderActionFlags()
+        var stamp = AudioTimeStamp()
+        stamp.mSampleTime = sampleTime
+        stamp.mFlags = .sampleTimeValid
+        stage.out.frameLength = AVAudioFrameCount(count)
+        let status = AudioUnitRender(stage.unit, &flags, &stamp, 0, UInt32(count), stage.out.mutableAudioBufferList)
+        // Se uma passagem falhar, este pedaco vai direto: melhor um pedaco com ruido do que um buraco na fala.
+        guard status == noErr, let treated = UnsafeMutableAudioBufferListPointer(stage.out.mutableAudioBufferList)[0].mData?.assumingMemoryBound(to: Float.self) else { current = raw; break }
+        current = treated
+      }
+      memcpy(target + offset, current, count * 4)
+      sampleTime += Double(count)
+      offset += count
+    }
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * 48000 / format.sampleRate) + 16
     let result = AVAudioPCMBuffer(pcmFormat: out, frameCapacity: capacity)!
     var used = false
@@ -70,7 +142,7 @@ do {
       if used { status.pointee = .noDataNow; return nil }
       used = true
       status.pointee = .haveData
-      return mono
+      return clean
     }
     if result.frameLength > 0 {
       fwrite(result.floatChannelData![0], 4, Int(result.frameLength), stdout)
@@ -152,11 +224,8 @@ if mode == "som" {
   Task { await sound.start() }
 } else {
   startVoice(CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "")
-  // O modo do microfone escolhido na barra do Mac, de 2 em 2 s (para o relatorio).
-  Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-    let mic = AVCaptureDevice.activeMicrophoneMode
-    say("modo \(mic == .voiceIsolation ? "isolamento" : mic == .wideSpectrum ? "amplo" : "padrao")")
-  }
+  // A limpeza em uso (isolado ou direto), de 2 em 2 s: o aplicativo mostra no menu e avisa se ficou sem ela.
+  Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in say("modo \(voiceMode)") }
 }
 FileHandle.standardInput.readabilityHandler = { handle in
   if handle.availableData.isEmpty { if mode == "som" { exit(0) }; engine.stop(); exit(0) }

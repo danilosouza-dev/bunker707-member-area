@@ -16,8 +16,8 @@ await packager({
     NSCameraUsageDescription: "Para a sua câmera aparecer nas lives da Bunker707.",
     NSMicrophoneUsageDescription: "Para você falar nas lives da Bunker707."
   },
-  extraResource: ["out/captura"],
-  ignore: [/^\/out/, /^\/nativo/, /^\/build\.sh/, /^\/empacotar\.mjs/, /^\/README\.md/, /\.log$/],
+  extraResource: ["out/captura", "out/desfoque.node"],
+  ignore: [/^\/out/, /^\/nativo/, /^\/testes/, /^\/build\.sh/, /^\/empacotar\.mjs/, /^\/README\.md/, /^\/LIMPEZA-DO-MICROFONE\.md/, /\.log$/],
   name: "Live Bunker707",
   osxSign: false,
   out: "out",
