@@ -18,6 +18,15 @@ export const CONSOLE_V2_COPY = {
   /** O nome do seletor de sessoes, so para o leitor de tela. */
   rotuloSessao: "Sessão",
   atualizar: "Atualizar",
+  /**
+   * O Copiar link do topo (docs/30 D150), so com o link aberto ligado: o texto da pilula (a partir de 1536 px), o nome
+   * do botao (a dica do circulo, abaixo disso), o aviso depois de copiar e a faixa quando o navegador nao deixa copiar
+   * (o link vai escrito, para copiar a mao).
+   */
+  copiarLink: "Copiar link",
+  copiarLinkDaLive: "Copiar link da live",
+  linkCopiado: "Link copiado",
+  linkNaoCopiado: (url: string) => `Não deu para copiar sozinho. Selecione e copie o link da live: ${url}`,
   /** A regiao viva do Atualizar (so para o leitor de tela): o clique no Atualizar. */
   atualizando: "Atualizando…",
   /** A faixa abaixo do topo, na tela, enquanto o retrato nao responde (e a regiao viva, na passagem). */

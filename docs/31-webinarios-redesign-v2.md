@@ -805,3 +805,20 @@ na Live ao vivo. As decisões estão no `docs/30` (D124, §6.9 e as perguntas A5
 - **Estados**: os mesmos do **Gravar** (pronto, na fila girando, por preparar abrindo o ⋯ › Gravação, desligado com o porquê). Gravando, só o círculo do modo no ar fica ligado e para; o outro fica desligado com a frase ("Gravando a sala. Pare a gravação para gravar a Live gravada." ou "Gravando para a Live gravada: pare a gravação para gravar a sala.").
 - **Confirmação**: o cartão **Gravação** do ⋯ diz o que o próprio gravador aplicou ("O gravador está gravando só a tela compartilhada e a voz de quem apresenta." ou "O gravador está gravando a sala, como os alunos veem.").
 - **Largura**: a barra ganha um círculo; com o painel aberto de 1024 a 1279 px, o **Lançar enquete** continua saindo (o ⋯ › Enquetes faz o mesmo).
+
+## 22. O Copiar link da live no topo do console (05/12/2026, `docs/30` D150)
+
+Pedido do produtor: copiar o link da live sem sair do console, quando ela está aberta ao público pelo link aberto (`docs/30` §14). Sem migração e nada na `infra/`.
+
+- **Onde**: no topo (V2-13), no grupo da direita, depois do **Atualizar** e antes dos botões da sessão; o **Tema** continua o último. A ordem fica: o seletor de sessões, **Atualizar**, **Copiar link da live**, os botões da sessão, **Tema**. No topo e não na barra de quem apresenta, porque o topo existe na Live ao vivo, na gravada e no Replay, antes e depois de a sala abrir, e é onde fica o nome do webinário, de quem o link é; a barra só existe na Live ao vivo e já perde o **Lançar enquete** de 1024 a 1279 px (§21).
+- **Forma**: até 1535 px, o círculo tonal de 40 com a corrente (`Link2`) e a dica **Copiar link da live** (o nome do botão); a partir de 1536 px, a pílula tonal M **Copiar link**, com a corrente. O texto só entra a partir de 1536 px porque, a 1280 px com a sala na espera (**Começar para todos**, **Trancar a sala** e **Encerrar live**), o grupo da direita já ocupa uns 900 px e o título fica com reticências.
+- **De 1024 a 1279 px**: com o botão na tela, o seletor de sessões cede os 48 px do círculo (até 240 px no lugar de 288), e o título fica com a mesma largura de antes. Abaixo de 1024 px o botão entra na segunda linha do topo, que já rola de lado.
+- **Só com o link aberto valendo**: a chave ligada, o webinário publicado e não cancelado. Sem isso o botão não existe (nem desligado), e o topo fica como era.
+- **Confirmação**: o aviso do console **Link copiado** (em cima, no meio, abaixo do topo, como os outros avisos) e o visto no lugar da corrente por 2 s. O nome do botão não muda.
+- **Quando não dá para copiar**: se o navegador recusa a área de transferência e o jeito antigo de copiar também falha, a faixa de erro do console diz "Não deu para copiar sozinho. Selecione e copie o link da live: {endereço}", com o **Fechar** de sempre; a cópia seguinte que dá certo tira essa faixa.
+- **Temas**: só tokens `--room-*` (o tonal da pílula), então vale no claro e no escuro.
+- **Testes**: `webinarios-console-copiar-link` (a regra do caminho, o texto copiado, o botão no topo com e sem o link, a ordem no grupo e o grupo como último filho do topo) e `webinarios-console-ao-vivo-acoes` (o caminho que o console recebe).
+
+| # | Pergunta | Padrão assumido |
+|---|---|---|
+| V2-A98 | O **Copiar link** deve ter o texto na tela também abaixo de 1536 px? | não: abaixo disso é o círculo com a dica, para o título do webinário não sumir; se o produtor preferir o texto sempre, quem cede espaço é o seletor de sessões |

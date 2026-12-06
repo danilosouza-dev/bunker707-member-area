@@ -132,6 +132,7 @@ import { LiveRecorder } from "./live-recorder";
 import { useLiveRoom } from "./live-room-panel";
 import { useConsoleLeaveGuard } from "./use-console-leave-guard";
 import { useConsoleChatNews } from "./use-console-chat-news";
+import { useConsoleOpenLink } from "./use-console-open-link";
 import { clearMessageTranslations } from "@/server/webinars/translation-actions";
 
 // O console da sessao (docs/30 §2.4; fase 2b): o seletor de sessoes, a fase pelo relogio do servidor (skew medido
@@ -207,6 +208,8 @@ const novaEnqueteCopy = WEBINAR_ADMIN_COPY.console.polls.create;
 const pessoasCopy = WEBINAR_COPY.pessoas;
 
 type Failure = { message: string; status: number };
+/** A faixa do Copiar link que o navegador recusou (nao e resposta do servidor: fora dos codigos http). */
+const LINK_NOT_COPIED = -1;
 
 type SessionConsoleProps = {
   currentUserId: string;
@@ -241,6 +244,23 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
   const [poll, setPoll] = useState<ConsolePoll>(initialPoll);
   const [reading, setReading] = useState(false);
   const readsRef = useRef(0);
+  // O Copiar link do topo (docs/30 D150), so com o link aberto ligado: copiado, o aviso; sem a area de transferencia, a
+  // faixa com o link escrito, para copiar a mao.
+  const linkToastRef = useRef<number | string | null>(null);
+  const openLink = useConsoleOpenLink(data.webinar.openLinkPath ?? null, (result) => {
+    if (result.ok) {
+      // So a faixa do proprio link sai (a de outra acao que falhou continua na tela).
+      setFailure((current) => (current?.status === LINK_NOT_COPIED ? null : current));
+      linkToastRef.current = adminToast.success(WEBINAR_COPY.consoleV2.linkCopiado);
+    } else {
+      // O "Link copiado" de um clique de antes sai: a faixa diz o contrario.
+      if (linkToastRef.current !== null) {
+        adminToast.dismiss(linkToastRef.current);
+        linkToastRef.current = null;
+      }
+      setFailure({ message: WEBINAR_COPY.consoleV2.linkNaoCopiado(result.url), status: LINK_NOT_COPIED });
+    }
+  });
   const [confirming, setConfirming] = useState<"end" | "open" | null>(null);
   // A ultima pessoa usada no Novo comentário do Roteiro (D78): o proximo abre com ela, enquanto a pagina estiver aberta.
   const [lastPersonaId, setLastPersonaId] = useState<string | null>(null);
@@ -1195,6 +1215,8 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
       onAction={onTopAction}
       onBlocked={(reason) => adminToast.info(reason)}
       onChangeSession={changeSession}
+      onCopyLink={openLink.copy}
+      linkCopied={openLink.copied}
       onLock={lockRoom}
       onRefresh={() => void refresh("click")}
       onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
