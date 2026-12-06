@@ -1,0 +1,851 @@
+<!doctype html>
+<!-- Ajustes da apresentacao, no desenho da tela da camera do Clacut (renderer/index.html, o cartao "Câmera flutuante", e
+     renderer/styles/{variables,base,components,recorder}.css, commit 3283423): a chave no alto, a previa do formato com as
+     alcas e os formatos prontos a esquerda, e a direita o tamanho, a borda, o espelho, a qualidade, o tamanho grande e os
+     atalhos. Mudou em relacao ao Clacut: a cor de destaque e o vermelho da Bunker707, a previa nao abre a camera (no Clacut
+     ela tambem solta a camera enquanto a flutuante esta aberta; aqui, abrir antes da sala podia prender a camera da live num
+     formato menor) e o cartao de efeitos nao veio. O que muda aqui vale na hora, com a camera aberta. A gravacao dos atalhos
+     segue renderer/screens/recorder-camera-shortcuts.js: clicar no campo grava a proxima combinacao; Apagar volta ao padrao;
+     Esc cancela. Abaixo da camera, o cartao "Cenas" (renderer/index.html e renderer/styles/recorder.css do Clacut, o trecho
+     "Cenas"; o que ele faz esta em camera/ajustes-cenas.js). -->
+<meta charset="utf-8" />
+<title>Ajustes da apresentação</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' file:; font-src 'self' file:; img-src data:" />
+<style>
+  /* As duas fontes do Clacut (licenca OFL, na pasta fontes). */
+  @font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 200 800; font-display: swap; src: url('fontes/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 800; font-display: swap; src: url('fontes/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); }
+
+  :root {
+    color-scheme: dark;
+    --cl-canvas: #09090a;
+    --cl-sunken: #050506;
+    --cl-surface-1: #121214;
+    --cl-surface-2: #19191c;
+    --cl-surface-3: #212125;
+    --cl-surface-4: #2b2b30;
+    --cl-surface-inverse: #f4f3ef;
+    --cl-line-1: rgba(255, 255, 255, 0.06);
+    --cl-line-2: rgba(255, 255, 255, 0.10);
+    --cl-line-3: rgba(255, 255, 255, 0.18);
+    --cl-text-1: #f4f3ef;
+    --cl-text-2: #b5b4ba;
+    --cl-text-3: #807f88;
+    --cl-text-4: #55545c;
+    --cl-text-on-light: #111113;
+    /* O destaque: no Clacut e o lilas (#b9a6ff); aqui, o vermelho da Bunker707. */
+    --cl-brand: #e5484d;
+    --cl-brand-soft: rgba(229, 72, 77, 0.14);
+    --cl-brand-line: rgba(229, 72, 77, 0.5);
+    --cl-ring: 0 0 0 3px rgba(229, 72, 77, 0.28);
+    --cl-warning: #ffcb66;
+    --cl-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    --cl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --cl-text-2xs: 10.5px;
+    --cl-text-xs: 11.5px;
+    --cl-text-sm: 12.5px;
+    --cl-text-md: 14px;
+    --cl-text-lg: 16px;
+    --cl-radius-sm: 8px;
+    --cl-radius-md: 12px;
+    --cl-radius-lg: 16px;
+    --cl-radius-2xl: 28px;
+    --cl-radius-full: 999px;
+    --cl-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --cl-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+    --cl-fast: 120ms;
+    --cl-normal: 200ms;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--cl-canvas);
+    color: var(--cl-text-1);
+    font-family: var(--cl-font-sans);
+    font-size: var(--cl-text-md);
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: -0.005em;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+    cursor: default;
+  }
+  main { padding: 16px; }
+  strong { font-weight: 700; }
+  small { font-size: var(--cl-text-xs); }
+  svg { display: block; flex: none; }
+  button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+  button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  .hidden { display: none !important; }
+
+  /* ─── Botao ─── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
+    border: 1px solid var(--cl-line-2); border-radius: var(--cl-radius-md); background: var(--cl-surface-2); color: var(--cl-text-1);
+    font-size: var(--cl-text-sm); font-weight: 700; line-height: 1; white-space: nowrap;
+    transition: background var(--cl-fast) var(--cl-ease), border-color var(--cl-fast) var(--cl-ease), color var(--cl-fast) var(--cl-ease), transform var(--cl-fast) var(--cl-ease);
+  }
+  .btn:hover:not(:disabled) { background: var(--cl-surface-3); border-color: var(--cl-line-3); }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; }
+
+  /* ─── Lista ─── */
+  select {
+    width: 100%; height: 40px; padding: 0 34px 0 12px; border: 1px solid var(--cl-line-2); border-radius: var(--cl-radius-md);
+    background-color: var(--cl-surface-2); color: var(--cl-text-1); font-size: var(--cl-text-sm); font-weight: 600;
+    appearance: none; -webkit-appearance: none; text-overflow: ellipsis; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b5b4ba' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+    transition: border-color var(--cl-fast) var(--cl-ease), background-color var(--cl-fast) var(--cl-ease), box-shadow var(--cl-fast) var(--cl-ease);
+  }
+  select:hover { border-color: var(--cl-line-3); }
+  select:focus { outline: none; border-color: var(--cl-brand); background-color: var(--cl-surface-1); box-shadow: var(--cl-ring); }
+  select option { background: var(--cl-surface-2); color: var(--cl-text-1); }
+  select:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ─── Controle deslizante (o trecho ja percorrido e pintado pela variavel --range-fill) ─── */
+  input[type='range'] { --range-fill: 50%; appearance: none; -webkit-appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+  input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: var(--cl-radius-full); background: linear-gradient(to right, var(--cl-brand) 0 var(--range-fill), var(--cl-surface-4) var(--range-fill) 100%); }
+  input[type='range']::-webkit-slider-thumb {
+    appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 3px solid var(--cl-surface-inverse); border-radius: 50%;
+    background: var(--cl-text-on-light); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); transition: transform var(--cl-fast) var(--cl-ease);
+  }
+  input[type='range']:hover::-webkit-slider-thumb { transform: scale(1.12); }
+  input[type='range']:active::-webkit-slider-thumb { transform: scale(1.2); border-color: var(--cl-brand); }
+  input[type='range']:focus-visible { outline: none; }
+  input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: var(--cl-ring); }
+  input[type='range']:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* ─── Chave de liga e desliga ─── */
+  input[type='checkbox'].switch {
+    appearance: none; -webkit-appearance: none; flex: 0 0 auto; position: relative; width: 38px; height: 22px; margin: 0; border: 0;
+    border-radius: var(--cl-radius-full); background: var(--cl-surface-4); cursor: pointer; transition: background-color var(--cl-normal) var(--cl-ease);
+  }
+  input[type='checkbox'].switch::before {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--cl-text-2);
+    transition: transform var(--cl-normal) var(--cl-ease-spring), background-color var(--cl-normal) var(--cl-ease);
+  }
+  input[type='checkbox'].switch:checked { background-color: var(--cl-brand); }
+  input[type='checkbox'].switch:checked::before { transform: translateX(16px); background: #fff; }
+  input[type='checkbox'].switch:focus-visible { outline: none; box-shadow: var(--cl-ring); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+  .switch-row > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .switch-row strong { color: var(--cl-text-1); font-size: var(--cl-text-lg); }
+  .switch-row small { color: var(--cl-text-3); font-size: var(--cl-text-sm); font-weight: 500; line-height: 1.4; }
+
+  /* ─── Cartao ─── */
+  .rec-card { position: relative; padding: 20px; border: 1px solid var(--cl-line-1); border-radius: var(--cl-radius-2xl); background: var(--cl-surface-1); }
+  .rec-card-head { margin-bottom: 16px; }
+  .rec-card + .rec-card { margin-top: 12px; }
+  .rec-card-head.is-plain { cursor: default; }
+  .voice-sound-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-top: 16px; border-top: 1px solid var(--cl-line-1); }
+  .voice-sound-layout .setting-group { gap: 8px; }
+  .voice-sound-layout > .setting-group + .setting-group { padding-top: 0; border-top: 0; }
+
+  /* ─── Camera flutuante ─── */
+  .shape-builder-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; padding-top: 16px; border-top: 1px solid var(--cl-line-1); }
+  .canvas-container { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .shape-builder-canvas {
+    position: relative; display: grid; place-items: center; height: 224px; border-radius: var(--cl-radius-lg); background-color: var(--cl-sunken);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px); background-size: 14px 14px;
+  }
+  .webcam-preview-shape { position: relative; overflow: visible; border: 2px solid var(--cl-brand); background: var(--cl-surface-3); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
+  .camera-lens { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--cl-text-3); }
+  .canvas-handle {
+    position: absolute; z-index: 3; width: 14px; height: 14px; border: 3px solid var(--cl-surface-inverse); border-radius: 50%; background: var(--cl-text-on-light);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); transition: transform var(--cl-fast) var(--cl-ease);
+  }
+  .canvas-handle:hover { transform: scale(1.25); }
+  .handle-width { top: 50%; right: -8px; margin-top: -7px; cursor: ew-resize; }
+  .handle-height { bottom: -8px; left: 50%; margin-left: -7px; cursor: ns-resize; }
+  .handle-radius { top: 8px; right: 8px; border-color: var(--cl-brand); cursor: nesw-resize; }
+  .settings-title { color: var(--cl-text-4); font-size: var(--cl-text-2xs); text-align: center; }
+  .shape-preset-selector { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--cl-radius-md); background: var(--cl-surface-2); }
+  .preset-btn { display: grid; place-items: center; height: 34px; border-radius: var(--cl-radius-sm); color: var(--cl-text-3); transition: background var(--cl-fast) var(--cl-ease), color var(--cl-fast) var(--cl-ease); }
+  .preset-btn:hover { background: var(--cl-surface-4); color: var(--cl-text-1); }
+  .preset-btn.active { background: var(--cl-brand); color: #fff; }
+  .preset-btn:focus-visible { outline: none; box-shadow: var(--cl-ring); }
+
+  .sliders-container { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .setting-group { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .setting-group + .setting-group, .setting-grid-mini + .setting-group { padding-top: 18px; border-top: 1px solid var(--cl-line-1); }
+  .setting-group-title { display: block; color: var(--cl-text-1); font-size: var(--cl-text-sm); font-weight: 700; }
+  .setting-slider-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; transition: opacity var(--cl-normal) var(--cl-ease); }
+  .setting-slider-item.is-disabled { opacity: 0.5; }
+  .slider-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .slider-header label, .setting-item-mini > label { color: var(--cl-text-3); font-size: var(--cl-text-xs); font-weight: 600; }
+  .slider-header span { color: var(--cl-text-1); font-family: var(--cl-font-mono); font-size: var(--cl-text-xs); font-weight: 600; }
+  .setting-grid-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .setting-item-mini { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .webcam-effects-heading small { display: block; margin-top: 2px; color: var(--cl-text-3); font-size: var(--cl-text-xs); line-height: 1.45; }
+  .camera-shortcut-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, auto); align-items: center; gap: 12px; color: var(--cl-text-2); font-size: var(--cl-text-sm); }
+  .camera-shortcut-row + .camera-shortcut-row { margin-top: 8px; }
+  .webcam-large-size-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+  .webcam-size-toggle-btn.is-large { border-color: var(--cl-brand-line); background: var(--cl-brand-soft); color: var(--cl-brand); }
+  .scene-shortcut {
+    height: 36px; padding: 0 12px; overflow: hidden; border: 1px solid var(--cl-line-2); border-radius: var(--cl-radius-md); background: transparent; color: var(--cl-text-1);
+    font-size: var(--cl-text-sm); font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap;
+    transition: background var(--cl-fast) var(--cl-ease), border-color var(--cl-fast) var(--cl-ease), color var(--cl-fast) var(--cl-ease);
+  }
+  .scene-shortcut:hover { border-color: var(--cl-line-3); }
+  .scene-shortcut:focus-visible { outline: none; box-shadow: var(--cl-ring); }
+  .scene-shortcut.is-capturing { border-color: var(--cl-brand-line); background: var(--cl-brand-soft); color: var(--cl-brand); }
+  .scene-shortcut.is-failed { border-color: var(--cl-warning); color: var(--cl-warning); }
+  .scene-note { margin: 0; color: var(--cl-text-3); font-size: var(--cl-text-xs); line-height: 1.5; }
+  .scene-note.is-warning { min-height: 17px; color: var(--cl-warning); }
+
+  /* ─── Campo de texto, caixa de marcar e botoes pequenos (components.css do Clacut) ─── */
+  input[type='text'] {
+    width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--cl-line-2); border-radius: var(--cl-radius-md); background-color: var(--cl-surface-2);
+    color: var(--cl-text-1); font-size: var(--cl-text-sm); font-weight: 600; user-select: text; cursor: text;
+    transition: border-color var(--cl-fast) var(--cl-ease), background-color var(--cl-fast) var(--cl-ease), box-shadow var(--cl-fast) var(--cl-ease);
+  }
+  input[type='text']:hover { border-color: var(--cl-line-3); }
+  input[type='text']:focus { outline: none; border-color: var(--cl-brand); background-color: var(--cl-surface-1); box-shadow: var(--cl-ring); }
+  input[type='checkbox']:not(.switch) {
+    appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--cl-line-3); border-radius: 6px;
+    background: var(--cl-surface-2) center / 12px no-repeat; cursor: pointer; transition: background-color var(--cl-fast) var(--cl-ease), border-color var(--cl-fast) var(--cl-ease);
+  }
+  input[type='checkbox']:not(.switch):hover { border-color: var(--cl-brand); }
+  input[type='checkbox']:not(.switch):checked {
+    border-color: var(--cl-brand); background-color: var(--cl-brand);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+  }
+  input[type='checkbox']:not(.switch):focus-visible { outline: none; box-shadow: var(--cl-ring); }
+  .btn-sm { height: 34px; padding: 0 12px; border-radius: 10px; font-size: var(--cl-text-xs); gap: 6px; }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--cl-text-2); }
+  .btn-ghost:hover:not(:disabled) { border-color: transparent; background: var(--cl-surface-2); color: var(--cl-text-1); }
+  .btn-icon { width: 40px; padding: 0; color: var(--cl-text-2); }
+  .btn-icon.btn-sm { width: 34px; }
+
+  /* ─── Cenas (recorder.css do Clacut): uma linha por cena, sem caixas em volta de cada campo ─── */
+  .rec-scenes .rec-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .rec-scenes .rec-card-head > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rec-scenes .rec-card-head strong { color: var(--cl-text-1); font-size: var(--cl-text-lg); }
+  .rec-scenes .rec-card-head small { color: var(--cl-text-3); font-size: var(--cl-text-sm); font-weight: 500; line-height: 1.4; }
+  .rec-scenes .rec-card-head .btn { flex: none; }
+  .scene-list { padding-top: 16px; border-top: 1px solid var(--cl-line-1); }
+  /* Linha de cima: entrar na cena, nome, atalho e remover. Abaixo: camera e transicao; desfoque e escurecimento; e, na
+     posicao propria, o botao de guardar o lugar da camera. */
+  .scene-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 132px 34px; align-items: center; gap: 6px 10px; padding: 12px 0; border-top: 1px solid var(--cl-line-1); }
+  .scene-row:first-child { border-top: 0; padding-top: 0; }
+  .scene-row:last-child { padding-bottom: 0; }
+  .scene-row select, .scene-row input.scene-name { height: 36px; }
+  .scene-options { display: grid; grid-column: 2 / span 2; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.2fr); align-items: center; gap: 10px; padding-left: 12px; }
+  .scene-options label, .scene-look label { color: var(--cl-text-3); font-size: var(--cl-text-xs); font-weight: 600; }
+  .scene-options select + label { margin-left: 6px; }
+  .scene-look { display: grid; grid-column: 2 / span 2; grid-template-columns: auto minmax(0, 1fr) 3ch auto minmax(0, 1fr) 4ch auto; align-items: center; gap: 10px; min-height: 28px; padding-left: 12px; }
+  /* Camera escondida: nao ha o que desfocar, mas da para riscar sobre a tela */
+  .scene-look.no-camera > :not(.scene-draw) { display: none; }
+  .scene-look.no-camera { grid-template-columns: auto; justify-content: start; }
+  .scene-look .scene-draw { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; color: var(--cl-text-2); font-size: var(--cl-text-xs); font-weight: 600; cursor: pointer; }
+  .scene-look.no-camera .scene-draw { margin-left: 0; }
+  .scene-look-value { color: var(--cl-text-2); font-size: var(--cl-text-xs); font-variant-numeric: tabular-nums; text-align: right; }
+  .scene-look .scene-look-value + label { margin-left: 6px; }
+  .scene-place { display: flex; grid-column: 2 / span 2; align-items: center; gap: 12px; padding-left: 12px; }
+  .scene-place .btn { flex: none; }
+  .scene-place-hint { min-width: 0; color: var(--cl-text-3); font-size: var(--cl-text-xs); line-height: 1.4; }
+  .scene-activate { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--cl-radius-full); background: transparent; cursor: pointer; }
+  .scene-activate:focus-visible { outline: none; box-shadow: var(--cl-ring); }
+  .scene-dot { width: 10px; height: 10px; border: 1.5px solid var(--cl-text-4); border-radius: 50%; transition: background var(--cl-fast) var(--cl-ease), border-color var(--cl-fast) var(--cl-ease); }
+  .scene-activate:hover .scene-dot { border-color: var(--cl-text-2); }
+  /* A cena em uso e verde (produtor, 05/12/2026: vermelho le como desligado), como no botao Apresentacao do console. */
+  .scene-row.is-active .scene-dot { border-color: #30a46c; background: #30a46c; }
+  /* O nome parece texto ate receber o cursor */
+  .scene-row input.scene-name { border-color: transparent; background-color: transparent; font-size: var(--cl-text-md); }
+  .scene-row input.scene-name:hover { border-color: var(--cl-line-2); }
+  .scene-row input.scene-name:focus { border-color: var(--cl-brand); background-color: var(--cl-surface-2); }
+  .scene-row .scene-shortcut { text-align: left; }
+  .scene-shortcut.is-empty { color: var(--cl-text-3); }
+  /* Tela onde a prancheta de desenho abre (a da mesa digitalizadora) */
+  .scene-pad { display: grid; grid-template-columns: auto minmax(0, 260px) minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--cl-line-1); }
+  .scene-pad label, .scene-pad-hint { color: var(--cl-text-3); font-size: var(--cl-text-xs); }
+  .scene-pad label { font-weight: 600; }
+  .scene-pad select { height: 36px; }
+  .rec-scenes > .scene-note { margin-top: 12px; }
+</style>
+<main>
+  <section class="rec-card webcam-bubble-toggle">
+    <label class="switch-row rec-card-head" for="rec-enable-bubble">
+      <span>
+        <strong>Câmera flutuante</strong>
+        <small id="camera-hint">Mostra a sua câmera por cima da tela compartilhada.</small>
+      </span>
+      <input type="checkbox" class="switch" id="rec-enable-bubble" />
+    </label>
+
+    <div class="webcam-bubble-settings">
+      <div class="shape-builder-layout">
+        <!-- Previa e formato -->
+        <div class="canvas-container">
+          <div class="shape-builder-canvas">
+            <div class="webcam-preview-shape" id="webcam-preview-shape">
+              <div class="camera-lens">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="3" /></svg>
+              </div>
+              <div class="canvas-handle handle-radius" id="handle-radius" title="Arraste para arredondar os cantos"></div>
+              <div class="canvas-handle handle-width" id="handle-width" title="Arraste para alterar a largura"></div>
+              <div class="canvas-handle handle-height" id="handle-height" title="Arraste para alterar a altura"></div>
+            </div>
+          </div>
+          <span class="settings-title">Arraste as alças ou use os controles ao lado</span>
+
+          <div class="setting-item-mini">
+            <label>Formato</label>
+            <div class="shape-preset-selector">
+              <button type="button" class="preset-btn" data-value="circle" title="Círculo (1:1)" aria-label="Círculo (1:1)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /></svg>
+              </button>
+              <button type="button" class="preset-btn" data-value="square" title="Quadrado (1:1)" aria-label="Quadrado (1:1)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3" /></svg>
+              </button>
+              <button type="button" class="preset-btn" data-value="rect-16-9" title="Horizontal (16:9)" aria-label="Horizontal (16:9)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /></svg>
+              </button>
+              <button type="button" class="preset-btn" data-value="rect-4-3" title="Clássico (4:3)" aria-label="Clássico (4:3)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /></svg>
+              </button>
+              <button type="button" class="preset-btn" data-value="rect-3-4" title="Vertical (3:4)" aria-label="Vertical (3:4)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /></svg>
+              </button>
+              <button type="button" class="preset-btn" data-value="custom" title="Proporção livre" aria-label="Proporção livre">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 3"><rect x="3" y="3" width="18" height="18" rx="2" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <p class="scene-note">Na própria câmera: arraste para mover e puxe a borda para mudar o tamanho. Dois cliques espelham a imagem e a rolagem do mouse aproxima. Depois de um clique nela, Esc volta ao tamanho normal, as setas movem aos poucos e as teclas 1 a 4 levam aos cantos.</p>
+        </div>
+
+        <!-- Ajustes -->
+        <div class="sliders-container">
+          <div class="setting-group">
+            <span class="setting-group-title">Tamanho</span>
+            <div class="setting-slider-item" id="slider-width-container">
+              <div class="slider-header"><label for="slider-webcam-width">Largura</label><span id="val-webcam-width">200px</span></div>
+              <input type="range" id="slider-webcam-width" min="120" max="600" value="200" />
+            </div>
+            <div class="setting-slider-item" id="slider-height-container">
+              <div class="slider-header"><label for="slider-webcam-height">Altura</label><span id="val-webcam-height">200px</span></div>
+              <input type="range" id="slider-webcam-height" min="120" max="600" value="200" />
+            </div>
+            <div class="setting-slider-item" id="slider-radius-container">
+              <div class="slider-header"><label for="slider-webcam-radius">Arredondamento</label><span id="val-webcam-radius">50%</span></div>
+              <input type="range" id="slider-webcam-radius" min="0" max="50" value="50" />
+            </div>
+          </div>
+
+          <div class="setting-grid-mini">
+            <div class="setting-item-mini">
+              <label for="webcam-border">Borda</label>
+              <select id="webcam-border">
+                <option value="red">Vermelho</option>
+                <option value="purple">Roxo</option>
+                <option value="blue">Azul</option>
+                <option value="green">Verde</option>
+                <option value="white">Branco</option>
+                <option value="none">Sem borda</option>
+              </select>
+            </div>
+            <div class="setting-item-mini">
+              <label for="webcam-flip">Espelhar</label>
+              <select id="webcam-flip">
+                <option value="true">Sim</option>
+                <option value="false">Não</option>
+              </select>
+            </div>
+            <div class="setting-item-mini">
+              <label for="webcam-resolution">Qualidade</label>
+              <select id="webcam-resolution">
+                <option value="low">Baixa</option>
+                <option value="medium">Média</option>
+                <option value="high">Alta</option>
+                <option value="fullhd">Full HD</option>
+                <option value="2k">2K (1440p)</option>
+                <option value="4k">4K (2160p)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- O segundo tamanho da camera, alternado pelo atalho ou pela barra de espaco -->
+          <section class="setting-group webcam-large-size-panel" aria-labelledby="webcam-large-size-title">
+            <div class="webcam-effects-heading">
+              <span class="setting-group-title" id="webcam-large-size-title">Tamanho grande</span>
+              <small id="webcam-large-size-hint">Com a câmera em foco, a barra de espaço alterna entre o tamanho normal e o grande</small>
+            </div>
+            <div class="webcam-large-size-row">
+              <div class="setting-item-mini">
+                <label for="webcam-large-mode">Ao alternar, ir para</label>
+                <select id="webcam-large-mode">
+                  <option value="fullscreen">Tela cheia</option>
+                  <option value="custom">Tamanho personalizado</option>
+                </select>
+              </div>
+              <button type="button" class="btn webcam-size-toggle-btn" id="btn-webcam-toggle-size">Ver tamanho grande</button>
+            </div>
+            <div class="setting-slider-item hidden" id="slider-large-width-container">
+              <div class="slider-header"><label for="slider-webcam-large-width">Largura</label><span id="val-webcam-large-width">800px</span></div>
+              <input type="range" id="slider-webcam-large-width" min="300" max="1920" step="10" value="800" />
+            </div>
+            <div class="setting-slider-item hidden" id="slider-large-height-container">
+              <div class="slider-header"><label for="slider-webcam-large-height">Altura</label><span id="val-webcam-large-height">450px</span></div>
+              <input type="range" id="slider-webcam-large-height" min="200" max="1080" step="10" value="450" />
+            </div>
+            <div class="setting-slider-item hidden" id="slider-large-radius-container">
+              <div class="slider-header"><label for="slider-webcam-large-radius">Arredondamento</label><span id="val-webcam-large-radius">50%</span></div>
+              <input type="range" id="slider-webcam-large-radius" min="0" max="50" value="50" />
+            </div>
+          </section>
+
+          <!-- Os atalhos que valem de qualquer lugar enquanto a camera esta aberta -->
+          <section class="setting-group webcam-shortcuts-panel" aria-labelledby="webcam-shortcuts-title">
+            <div class="webcam-effects-heading">
+              <span class="setting-group-title" id="webcam-shortcuts-title">Atalhos da câmera</span>
+              <small>Valem de qualquer lugar enquanto a câmera está aberta. Clique num atalho para trocar</small>
+            </div>
+            <div class="camera-shortcut-row">
+              <span id="camera-shortcut-size-label">Alternar o tamanho</span>
+              <button type="button" class="scene-shortcut camera-shortcut" id="camera-shortcut-size" aria-labelledby="camera-shortcut-size-label camera-shortcut-size"></button>
+            </div>
+            <div class="camera-shortcut-row">
+              <span id="camera-shortcut-move-label">Encostar nos cantos da tela</span>
+              <button type="button" class="scene-shortcut camera-shortcut" id="camera-shortcut-move" aria-labelledby="camera-shortcut-move-label camera-shortcut-move"></button>
+            </div>
+            <p class="scene-note is-warning" id="aviso" role="status" aria-live="polite"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cenas: arranjos da camera flutuante com atalho proprio (no Clacut, o cartao "Cenas" do gravador) -->
+  <section class="rec-card rec-scenes" id="rec-scenes-card" aria-labelledby="rec-scenes-title">
+    <div class="rec-card-head">
+      <span>
+        <strong id="rec-scenes-title">Cenas</strong>
+        <small>Arranjos prontos da câmera, com lugar, desfoque, escurecimento e desenho por cima. Troque de cena pelo atalho, de qualquer programa, enquanto apresenta.</small>
+      </span>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-add-scene">Nova cena</button>
+    </div>
+
+    <div class="scene-list" id="scene-list" role="list"></div>
+
+    <div class="scene-pad" id="scene-pad">
+      <label for="scene-pad-display">Mesa de desenho</label>
+      <select id="scene-pad-display"></select>
+      <span class="scene-pad-hint" id="scene-pad-hint"></span>
+    </div>
+
+    <p class="scene-note hidden" id="scene-empty">Nenhuma cena. Crie uma para trocar o arranjo da câmera por atalho.</p>
+    <p class="scene-note is-warning hidden" id="scene-shortcut-failed">Um atalho não pôde ser registrado porque outro programa já usa a combinação. Escolha outra para essa cena.</p>
+    <p class="scene-note is-warning" id="scene-aviso" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- O som do microfone na live: o atraso para a boca acompanhar a voz e o corte do som fraco -->
+  <section class="rec-card" aria-labelledby="voice-sound-title">
+    <div class="rec-card-head switch-row is-plain">
+      <span>
+        <strong id="voice-sound-title">Som do microfone</strong>
+        <small>O aplicativo já tira o ruído do ambiente sozinho. Estes dois ajustes valem para o que vai para a live; mude com a live aberta e ouça em outro aparelho.</small>
+      </span>
+    </div>
+    <div class="voice-sound-layout">
+      <div class="setting-group">
+        <div class="setting-slider-item">
+          <div class="slider-header"><label for="slider-voice-delay">Atraso do som com a câmera flutuante</label><span id="val-voice-delay">Sem atraso</span></div>
+          <input type="range" id="slider-voice-delay" min="0" max="300" step="10" value="0" />
+        </div>
+        <p class="scene-note" id="voice-delay-note">Só entra com a câmera flutuante aberta. A limpeza do microfone já atrasa o som quase o mesmo que a câmera; se a boca ainda abrir depois da voz, aumente.</p>
+      </div>
+      <div class="setting-group">
+        <div class="setting-item-mini">
+          <label for="voice-gate">Corte do som fraco</label>
+          <select id="voice-gate">
+            <option value="desligado">Desligado</option>
+            <option value="leve">Leve</option>
+            <option value="medio">Médio</option>
+            <option value="forte">Forte</option>
+          </select>
+        </div>
+        <p class="scene-note">Zera o que sobra da limpeza do microfone entre as falas (mastigar, pegar no microfone). Se o começo das palavras sumir, escolha um corte mais leve.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="recording-scenes.js"></script>
+<script src="camera-shortcuts.js"></script>
+<script src="ajustes-cenas.js"></script>
+<script>
+  const PLATFORM = "darwin";
+  const shortcutsApi = window.CameraShortcuts;
+  const scenesApi = window.RecordingScenes;
+  const byId = (id) => document.getElementById(id);
+  const aviso = byId("aviso");
+  let current = null; // os ajustes como o aplicativo guardou
+  let registered = { hasMoveShortcut: true, hasShortcut: true, mode: "small", open: false };
+  let naLive = false;
+  let formato = "circle";
+  let capturing = null; // 'size' ou 'move' enquanto um atalho e gravado
+  let held = "";
+
+  const sliderWidth = byId("slider-webcam-width");
+  const sliderHeight = byId("slider-webcam-height");
+  const sliderRadius = byId("slider-webcam-radius");
+  const sliderLargeWidth = byId("slider-webcam-large-width");
+  const sliderLargeHeight = byId("slider-webcam-large-height");
+  const sliderLargeRadius = byId("slider-webcam-large-radius");
+  const selectBorder = byId("webcam-border");
+  const selectFlip = byId("webcam-flip");
+  const selectResolution = byId("webcam-resolution");
+  const selectLargeMode = byId("webcam-large-mode");
+  const previewShape = byId("webcam-preview-shape");
+  const presetButtons = [...document.querySelectorAll(".shape-preset-selector .preset-btn")];
+  const toggleSize = byId("btn-webcam-toggle-size");
+  const sliderVoiceDelay = byId("slider-voice-delay");
+  const selectVoiceGate = byId("voice-gate");
+  const enableBubble = byId("rec-enable-bubble");
+  const BORDERS = { blue: "#5aa9ff", green: "#5fd68f", none: "transparent", purple: "#a48bff", red: "#e5484d", white: "#ffffff" };
+  const int = (value) => Number.parseInt(value, 10) || 0;
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+  // A proporcao de cada formato, como no Clacut; null e o livre. A conta que vale e a do aplicativo (camera/ajustes.js).
+  const ratioOf = (preset) => ({ circle: 1, square: 1, "rect-16-9": 16 / 9, "rect-4-3": 4 / 3, "rect-3-4": 3 / 4 })[preset] || null;
+
+  /** Pinta o trecho ja percorrido de um controle deslizante. */
+  function paint(slider) {
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    slider.style.setProperty("--range-fill", `${max > min ? clamp(((Number(slider.value) - min) / (max - min)) * 100, 0, 100) : 0}%`);
+  }
+
+  /** Desenha a previa e os numeros a partir dos controles (e trava a altura e o arredondamento quando o formato pede). */
+  function draw() {
+    const ratio = ratioOf(formato);
+    const width = int(sliderWidth.value);
+    if (ratio !== null) sliderHeight.value = Math.round(width / ratio);
+    if (formato === "circle") sliderRadius.value = 50;
+    sliderHeight.disabled = ratio !== null;
+    sliderRadius.disabled = formato === "circle";
+    byId("slider-height-container").classList.toggle("is-disabled", sliderHeight.disabled);
+    byId("slider-radius-container").classList.toggle("is-disabled", sliderRadius.disabled);
+    const height = int(sliderHeight.value);
+    const radius = int(sliderRadius.value);
+    byId("val-webcam-width").textContent = `${width}px`;
+    byId("val-webcam-height").textContent = `${height}px`;
+    byId("val-webcam-radius").textContent = `${radius}%`;
+    byId("val-webcam-large-width").textContent = `${int(sliderLargeWidth.value)}px`;
+    byId("val-webcam-large-height").textContent = `${int(sliderLargeHeight.value)}px`;
+    byId("val-webcam-large-radius").textContent = `${int(sliderLargeRadius.value)}%`;
+    // As alcas so aparecem para o que o formato deixa mudar.
+    byId("handle-height").style.display = formato === "custom" ? "block" : "none";
+    byId("handle-radius").style.display = formato === "circle" ? "none" : "block";
+    for (const button of presetButtons) button.classList.toggle("active", button.dataset.value === formato);
+    // A previa cabe no quadro de 224 px: a maior camera (600 px) ocupa 200 px.
+    const shownWidth = (width / 600) * 200;
+    const shownHeight = (height / 600) * 200;
+    previewShape.style.width = `${shownWidth}px`;
+    previewShape.style.height = `${shownHeight}px`;
+    previewShape.style.borderRadius = `${(radius / 100) * Math.min(shownWidth, shownHeight)}px`;
+    previewShape.style.borderColor = BORDERS[selectBorder.value] || BORDERS.red;
+    const custom = selectLargeMode.value === "custom";
+    for (const id of ["slider-large-width-container", "slider-large-height-container", "slider-large-radius-container"]) byId(id).classList.toggle("hidden", !custom);
+    byId("val-voice-delay").textContent = int(sliderVoiceDelay.value) ? `${int(sliderVoiceDelay.value)} ms` : "Sem atraso";
+    for (const slider of [sliderWidth, sliderHeight, sliderRadius, sliderLargeWidth, sliderLargeHeight, sliderLargeRadius, sliderVoiceDelay]) paint(slider);
+  }
+
+  function describe(kind) {
+    if (capturing === kind) {
+      if (held) return `${held} …`;
+      return kind === "move" ? "Aperte com uma seta" : "Aperte o atalho";
+    }
+    if (kind === "move") return shortcutsApi.formatMoveShortcut(current.atalhos.move, PLATFORM);
+    return scenesApi.formatAccelerator(shortcutsApi.getSizeAccelerators(current.atalhos, PLATFORM)[0], PLATFORM);
+  }
+
+  /** O que nao depende dos controles da camera: a chave, o botao do tamanho grande, as dicas e os atalhos. */
+  function renderState() {
+    if (!current) return;
+    enableBubble.checked = registered.open;
+    byId("camera-hint").textContent = naLive
+      ? "Quem assiste vê a sua câmera por cima da tela compartilhada."
+      : "Mostra a sua câmera por cima da tela. Sem a tela inteira compartilhada, só você vê.";
+    const large = registered.open && registered.mode === "large";
+    toggleSize.textContent = large ? "Voltar ao tamanho normal" : "Ver tamanho grande";
+    toggleSize.classList.toggle("is-large", large);
+    toggleSize.disabled = !registered.open;
+    toggleSize.title = registered.open ? "Mesmo efeito do atalho" : "Ligue a câmera flutuante para ver";
+    const sizeFailed = registered.open && !registered.hasShortcut;
+    byId("webcam-large-size-hint").textContent = sizeFailed
+      ? "Com a câmera em foco, a barra de espaço alterna entre o tamanho normal e o grande (o atalho não entrou: outro programa usa)"
+      : `${describe("size")} alterna entre o tamanho normal e o grande de qualquer lugar. Com a câmera em foco, basta a barra de espaço`;
+    for (const kind of ["size", "move"]) {
+      const button = byId(`camera-shortcut-${kind}`);
+      const failed = registered.open && (kind === "size" ? !registered.hasShortcut : !registered.hasMoveShortcut);
+      button.textContent = describe(kind);
+      button.classList.toggle("is-capturing", capturing === kind);
+      button.classList.toggle("is-failed", failed && capturing !== kind);
+      button.title = failed && capturing !== kind ? "Outro programa já usa esta combinação. Escolha outra." : "";
+    }
+  }
+
+  // Enquanto a pessoa mexe num controle, o que volta do aplicativo nao sobrescreve o que ela esta arrastando: os controles
+  // so sao acertados de novo depois de um instante parado.
+  const QUIET_MS = 250;
+  let lastEdit = 0;
+  let syncTimer = null;
+
+  function renderControls() {
+    if (!current) return;
+    const wait = QUIET_MS - (Date.now() - lastEdit);
+    if (wait > 0) {
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(renderControls, wait + 10);
+      return;
+    }
+    const { camera } = current;
+    formato = current.formato;
+    sliderWidth.value = camera.width;
+    sliderHeight.value = camera.height;
+    sliderRadius.value = int(camera.borderRadius);
+    // A borda da camera grande pode ter sido puxada alem do que o controle mostra: ele estica ate la.
+    sliderLargeWidth.max = Math.max(1920, camera.largeWidth);
+    sliderLargeHeight.max = Math.max(1080, camera.largeHeight);
+    sliderLargeWidth.value = camera.largeWidth;
+    sliderLargeHeight.value = camera.largeHeight;
+    sliderLargeRadius.value = int(camera.largeRadius);
+    selectBorder.value = camera.border;
+    selectFlip.value = String(camera.flip);
+    selectResolution.value = camera.resolution;
+    selectLargeMode.value = camera.largeMode;
+    sliderVoiceDelay.value = current.som.atraso;
+    selectVoiceGate.value = current.som.corte;
+    draw();
+  }
+
+  function apply(data) {
+    if (!data) return;
+    if (data.ajustes) current = data.ajustes;
+    if (data.estado) registered = data.estado;
+    if (typeof data.naLive === "boolean") naLive = data.naLive;
+    renderState();
+    renderControls();
+    window.AjustesCenas.apply(data);
+  }
+
+  // O que mudou segue para o aplicativo junto, a cada 16 ms: arrastar um controle manda dezenas de valores por segundo. E um
+  // temporizador, e nao o quadro da tela (requestAnimationFrame): com a janela encoberta o quadro nao vem, e nada era guardado.
+  let pending = null;
+  function save(camera, withFormato = false) {
+    lastEdit = Date.now();
+    draw();
+    if (!pending) {
+      pending = { camera: {} };
+      setTimeout(() => {
+        const patch = pending;
+        pending = null;
+        window.ajustes.guardar(patch);
+      }, 16);
+    }
+    Object.assign(pending.camera, camera);
+    if (withFormato) pending.formato = formato;
+  }
+
+  // O som do microfone segue a parte: mexer nele nao toca na camera.
+  let pendingSom = null;
+  function saveSom(som) {
+    lastEdit = Date.now();
+    draw();
+    if (!pendingSom) {
+      pendingSom = {};
+      setTimeout(() => {
+        const patch = { som: pendingSom };
+        pendingSom = null;
+        window.ajustes.guardar(patch);
+      }, 16);
+    }
+    Object.assign(pendingSom, som);
+  }
+  sliderVoiceDelay.oninput = () => saveSom({ atraso: int(sliderVoiceDelay.value) });
+  selectVoiceGate.onchange = () => saveSom({ corte: selectVoiceGate.value });
+
+  const saveShape = (withFormato = false) => {
+    draw();
+    save({ borderRadius: `${int(sliderRadius.value)}%`, height: int(sliderHeight.value), width: int(sliderWidth.value) }, withFormato);
+  };
+  sliderWidth.oninput = () => saveShape();
+  sliderHeight.oninput = () => saveShape();
+  sliderRadius.oninput = () => saveShape();
+  sliderLargeWidth.oninput = () => save({ largeWidth: int(sliderLargeWidth.value) });
+  sliderLargeHeight.oninput = () => save({ largeHeight: int(sliderLargeHeight.value) });
+  sliderLargeRadius.oninput = () => save({ largeRadius: `${int(sliderLargeRadius.value)}%` });
+  selectBorder.onchange = () => save({ border: selectBorder.value });
+  selectFlip.onchange = () => save({ flip: selectFlip.value === "true" });
+  selectResolution.onchange = () => save({ resolution: selectResolution.value });
+  selectLargeMode.onchange = () => save({ largeMode: selectLargeMode.value });
+
+  // Um formato pronto traz o arredondamento de costume dele, como no Clacut.
+  for (const button of presetButtons) {
+    button.onclick = () => {
+      formato = button.dataset.value;
+      if (formato === "circle") sliderRadius.value = 50;
+      else if (formato === "square") sliderRadius.value = 15;
+      else if (formato.startsWith("rect-")) sliderRadius.value = 10;
+      saveShape(true);
+    };
+  }
+
+  // ─── As alcas da previa ───
+  function setupDragHandle(handle, onDrag) {
+    handle.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const start = { height: int(sliderHeight.value), radius: int(sliderRadius.value), width: int(sliderWidth.value), x: event.clientX, y: event.clientY };
+      const onMove = (move) => {
+        onDrag(move.clientX - start.x, move.clientY - start.y, start);
+        saveShape();
+      };
+      const onUp = () => {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+      };
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+    });
+  }
+  // A previa e um terco do tamanho real e cresce para os dois lados: cada ponto arrastado vale dois da camera.
+  setupDragHandle(byId("handle-width"), (dx, _dy, start) => { sliderWidth.value = clamp(start.width + Math.round(dx * 2), 120, 600); });
+  setupDragHandle(byId("handle-height"), (_dx, dy, start) => { if (formato === "custom") sliderHeight.value = clamp(start.height + Math.round(dy * 2), 120, 600); });
+  setupDragHandle(byId("handle-radius"), (dx, dy, start) => { if (formato !== "circle") sliderRadius.value = clamp(start.radius - Math.round((dx - dy) / 2), 0, 50); });
+
+  enableBubble.onchange = () => window.ajustes.ligarCamera(enableBubble.checked);
+  toggleSize.onclick = () => window.ajustes.trocarTamanho();
+
+  // ─── Gravacao de um atalho ───
+  let avisoTimer = null;
+  function warn(text) {
+    aviso.textContent = text;
+    clearTimeout(avisoTimer);
+    avisoTimer = setTimeout(() => { aviso.textContent = ""; }, 6000);
+  }
+
+  function startCapture(kind) {
+    if (capturing) stopCapture();
+    // O atalho de uma cena sendo gravado no outro cartao para antes.
+    window.AjustesCenas.stopCapture();
+    capturing = kind;
+    held = "";
+    // Com os atalhos no sistema, a combinacao atual mexeria na camera em vez de chegar a esta janela.
+    window.ajustes.suspenderAtalhos(true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("blur", stopCapture);
+    renderState();
+  }
+
+  function stopCapture() {
+    if (!capturing) return;
+    capturing = null;
+    held = "";
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+    window.removeEventListener("mousedown", onMouseDown, true);
+    window.removeEventListener("blur", stopCapture);
+    window.ajustes.suspenderAtalhos(false);
+    renderState();
+  }
+
+  function onMouseDown(event) {
+    // Clicar fora do campo cancela; o clique no proprio campo e tratado por ele.
+    if (!event.target.closest || !event.target.closest(".camera-shortcut.is-capturing")) stopCapture();
+  }
+
+  function showHeld(event) {
+    const next = scenesApi.formatHeldModifiers(event, PLATFORM);
+    if (next === held) return;
+    held = next;
+    renderState();
+  }
+
+  function commit(atalhos) {
+    stopCapture();
+    window.ajustes.guardar({ atalhos });
+  }
+
+  function onKeyDown(event) {
+    const kind = capturing;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") { stopCapture(); return; }
+    if (event.key === "Backspace" || event.key === "Delete") { commit({ [kind]: "" }); return; }
+
+    if (kind === "move") {
+      const modifiers = shortcutsApi.moveModifiersFromKeyEvent(event, PLATFORM);
+      if (!modifiers) {
+        showHeld(event);
+        if (!event.repeat && scenesApi.explainKeyEvent(event, PLATFORM) !== "modifier") warn("Segure ⌘, ⌃ ou ⌥ e aperte uma das setas. Por exemplo: ⌃⇧ →.");
+        return;
+      }
+      const moves = Object.keys(shortcutsApi.getMoveAccelerators({ ...current.atalhos, move: modifiers }, PLATFORM));
+      if (moves.some((item) => shortcutsApi.getSizeAccelerators(current.atalhos, PLATFORM).includes(item))) {
+        warn("Essa combinação já é do outro atalho da câmera. Escolha outra.");
+        return;
+      }
+      const cenaDaSeta = moves.map((item) => window.AjustesCenas.getShortcutOwner(item)).find(Boolean);
+      if (cenaDaSeta) {
+        warn(`Essa combinação já leva à cena "${cenaDaSeta}". Escolha outra.`);
+        return;
+      }
+      commit({ move: modifiers });
+      return;
+    }
+
+    const accelerator = scenesApi.acceleratorFromKeyEvent(event, PLATFORM);
+    if (!accelerator) {
+      showHeld(event);
+      const reason = scenesApi.explainKeyEvent(event, PLATFORM);
+      if (event.repeat) return;
+      if (reason === "needs-modifier") warn("Segure ⌘, ⌃ ou ⌥ e aperte a tecla. Por exemplo: ⌘⇧ Espaço.");
+      else if (reason === "key") warn("Essa tecla não serve de atalho. Use uma letra, um número, uma seta, Espaço ou uma tecla F.");
+      else if (reason === "unavailable") warn("O Mac só aceita atalhos até F20. Escolha outra tecla.");
+      return;
+    }
+    if (Object.keys(shortcutsApi.getMoveAccelerators(current.atalhos, PLATFORM)).includes(accelerator)) {
+      warn("Essa combinação já é do outro atalho da câmera. Escolha outra.");
+      return;
+    }
+    if (window.AjustesCenas.getShortcutOwner(accelerator)) {
+      warn(`Essa combinação já leva à cena "${window.AjustesCenas.getShortcutOwner(accelerator)}". Escolha outra.`);
+      return;
+    }
+    if (shortcutsApi.normalizeCameraShortcuts({ ...current.atalhos, size: accelerator }, PLATFORM).size !== accelerator) {
+      warn("Essa combinação não pode ser usada. Escolha outra.");
+      return;
+    }
+    commit({ size: accelerator });
+  }
+
+  function onKeyUp(event) {
+    showHeld(event);
+  }
+
+  for (const kind of ["size", "move"]) {
+    byId(`camera-shortcut-${kind}`).onclick = () => (capturing === kind ? stopCapture() : startCapture(kind));
+  }
+
+  // A janela acompanha a altura do cartao (ele cresce com o tamanho grande personalizado).
+  const main = document.querySelector("main");
+  new ResizeObserver(() => window.ajustes.altura(Math.ceil(main.offsetHeight))).observe(main);
+
+  // As cenas (camera/ajustes-cenas.js): os atalhos da camera nao podem ser de uma cena, e so um atalho e gravado por vez.
+  window.AjustesCenas.init({
+    atalhosDaCamera: () => (current ? [...shortcutsApi.getSizeAccelerators(current.atalhos, PLATFORM), ...Object.keys(shortcutsApi.getMoveAccelerators(current.atalhos, PLATFORM))] : []),
+    pararOutraGravacao: () => stopCapture()
+  });
+
+  window.ajustes.aoMudar(apply);
+  window.ajustes.ler().then(apply);
+</script>

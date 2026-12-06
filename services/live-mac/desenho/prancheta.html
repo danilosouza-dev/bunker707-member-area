@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<!-- A prancheta do desenho na tela do Live Bunker707. Trazida do Clacut (renderer/drawing-pad.html, commit 3283423) e
+     adaptada: os arquivos vem das pastas do aplicativo (as contas em scene-drawing.js, as das cenas e a fonte em ../camera),
+     a pagina so carrega o que e do aplicativo, o desfoque e o escurecimento valem para a tela inteira, e a trava da tela
+     de tras nao e lembrada de uma vez para a outra e pode ser solta por fora (a tecla Esc, pelo aplicativo). Onde o
+     texto diz "tela gravada", aqui e a tela compartilhada na live. -->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Bunker707 — Prancheta</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src data: blob:; media-src mediastream: blob:; font-src 'self' file:">
+  <style>
+    /* Prancheta: fica na tela da mesa digitalizadora. Mostra ao vivo a tela
+       gravada e é onde a caneta risca por cima dela, como num vidro. Sem a
+       captura da tela, mostra só a câmera, para orientar. Mesmo design system
+       da janela principal (ver styles/variables.css). */
+    @font-face {
+      font-family: 'Plus Jakarta Sans';
+      font-style: normal;
+      font-weight: 200 800;
+      font-display: swap;
+      src: url('../camera/fontes/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+    }
+
+    :root {
+      --pad-bg: #0c0c0e;
+      --pad-screen: #151518;
+      --pad-bar: rgba(24, 24, 28, 0.92);
+      --pad-line: rgba(255, 255, 255, 0.1);
+      --pad-text: rgba(255, 255, 255, 0.86);
+      --pad-text-dim: rgba(255, 255, 255, 0.42);
+      --pad-accent: #a48bff;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--pad-bg);
+      color: var(--pad-text);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* A tela gravada, na mesma proporção, ocupando o máximo da mesa. */
+    .pad-stage {
+      position: absolute;
+      overflow: hidden;
+      background: var(--pad-screen);
+    }
+
+    /* A tela gravada, ao vivo, por baixo do traço. */
+    .pad-screen {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    .pad-screen.hidden {
+      display: none;
+    }
+
+    .pad-camera {
+      position: absolute;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .pad-camera.hidden {
+      display: none;
+    }
+
+    .pad-camera img {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #pad-ink {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      /* A caneta risca: nada de rolar, dar zoom ou selecionar. */
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* O traço em andamento que muda inteiro a cada ponto (forma, tracejado,
+       marca-texto) fica num canvas por cima; a caneta continua no de baixo. */
+    #pad-ink-live {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Mãozinha: arrasta o quadro em vez de riscar. */
+    body.is-hand #pad-ink {
+      cursor: grab;
+    }
+
+    body.is-panning #pad-ink {
+      cursor: grabbing;
+    }
+
+    /* Dedo: pega uma forma e a leva para outro lugar. O cursor é um dedo
+       apontando em cima de uma forma e um dedo apertando enquanto ela anda
+       (desenhados na página, ver fingerCursor): nunca a mão aberta, que é a
+       de mover o quadro. */
+    body.is-finger:not(.is-hand) #pad-ink {
+      cursor: default;
+    }
+
+    body.is-finger.is-over-shape:not(.is-hand) #pad-ink {
+      cursor: var(--pad-finger, pointer);
+    }
+
+    body.is-moving #pad-ink {
+      cursor: var(--pad-finger-down, pointer) !important;
+    }
+
+    /* Ferramentas: uma barra só, discreta, no alto. */
+    .pad-bar {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid var(--pad-line);
+      border-radius: 14px;
+      background: var(--pad-bar);
+      transform: translateX(-50%);
+      transition: opacity 0.15s ease;
+    }
+
+    /* Navegação do quadro (mãozinha e zoom): a mesma barra, embaixo. */
+    .pad-bar.pad-nav {
+      top: auto;
+      bottom: 14px;
+    }
+
+    .pad-bar button.pad-zoom-value {
+      width: 58px;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pad-board-label {
+      min-width: 34px;
+      color: var(--pad-text);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+
+    /* Quadros salvos, opções e avisos: logo acima da barra de baixo. */
+    .pad-library,
+    .pad-options,
+    .pad-notice {
+      position: absolute;
+      bottom: 72px;
+      left: 50%;
+      z-index: 10;
+      border: 1px solid var(--pad-line);
+      border-radius: 14px;
+      box-sizing: border-box;
+      background: var(--pad-bar);
+      font-size: 12px;
+      font-weight: 500;
+      transform: translateX(-50%);
+    }
+
+    .pad-library {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 300px;
+      max-height: 260px;
+      padding: 8px;
+      overflow-y: auto;
+    }
+
+    .pad-tools.hidden,
+    .pad-palette.hidden,
+    .pad-library.hidden,
+    .pad-options.hidden,
+    .pad-notice.hidden,
+    body.is-drawing .pad-tools,
+    body.is-drawing .pad-palette,
+    body.is-drawing .pad-library,
+    body.is-drawing .pad-options {
+      display: none;
+    }
+
+    /* Mais ferramentas e mais cores: abrem pela setinha ao lado do lápis e das
+       cores, logo abaixo da barra de cima. */
+    .pad-tools,
+    .pad-palette {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      z-index: 10;
+      border: 1px solid var(--pad-line);
+      border-radius: 14px;
+      box-sizing: border-box;
+      background: var(--pad-bar);
+      font-size: 12px;
+      font-weight: 500;
+      transform: translateX(-50%);
+    }
+
+    .pad-tools {
+      display: grid;
+      grid-template-columns: auto auto;
+      align-items: center;
+      gap: 2px 14px;
+      padding: 8px 10px 8px 16px;
+      white-space: nowrap;
+    }
+
+    .pad-palette {
+      display: grid;
+      grid-template-columns: repeat(6, 36px);
+      gap: 2px;
+      padding: 8px;
+    }
+
+    /* Setinha que abre mais opções: estreita, colada no botão a que pertence. */
+    .pad-bar button.pad-more {
+      width: 18px;
+      margin-left: -4px;
+      color: var(--pad-text-dim);
+    }
+
+    .pad-bar button.pad-more svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .pad-tools > span {
+      color: var(--pad-text-dim);
+    }
+
+    .pad-tools-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    /* Estilos do traço: botão mais largo, para o tracejado se ler. */
+    .pad-tools button.pad-dash {
+      width: 52px;
+    }
+
+    .pad-tools .pad-dash svg {
+      width: 34px;
+    }
+
+    /* Opções da prancheta: por enquanto, de quanto em quanto o zoom anda. */
+    .pad-options {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px 8px 14px;
+      white-space: nowrap;
+    }
+
+    .pad-options span {
+      margin-right: 6px;
+      color: var(--pad-text-dim);
+    }
+
+    .pad-options button {
+      min-width: 44px;
+      padding: 7px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--pad-text);
+      font: inherit;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+
+    .pad-options button:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .pad-options button[aria-pressed='true'] {
+      background: rgba(164, 139, 255, 0.18);
+      color: var(--pad-accent);
+    }
+
+    /* Cadeado: aberto com a tela de trás livre, fechado com ela travada. */
+    #pad-lock[aria-pressed='true'] .lock-open,
+    #pad-lock[aria-pressed='false'] .lock-closed {
+      display: none;
+    }
+
+    .pad-library p {
+      margin: 6px 8px;
+      color: var(--pad-text-dim);
+    }
+
+    .pad-library button {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--pad-text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .pad-library button:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .pad-library button span:last-child {
+      flex: none;
+      color: var(--pad-text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pad-notice {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 14px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Aviso com uma ação (desfazer): o botão recebe o toque. */
+    .pad-notice button {
+      padding: 4px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: rgba(164, 139, 255, 0.18);
+      color: var(--pad-accent);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    /* Durante o traço a barra sai do caminho: dá para riscar por baixo dela. */
+    body.is-drawing .pad-bar {
+      opacity: 0.2;
+      pointer-events: none;
+    }
+
+    .pad-bar .divider {
+      width: 1px;
+      height: 22px;
+      margin: 0 4px;
+      background: var(--pad-line);
+    }
+
+    .pad-bar button,
+    .pad-tools button,
+    .pad-palette button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--pad-text);
+      cursor: pointer;
+    }
+
+    .pad-bar button:hover:not(:disabled),
+    .pad-tools button:hover:not(:disabled),
+    .pad-palette button:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .pad-bar button:disabled,
+    .pad-tools button:disabled {
+      color: var(--pad-text-dim);
+      cursor: default;
+    }
+
+    .pad-bar button[aria-pressed='true'],
+    .pad-tools button[aria-pressed='true'] {
+      background: rgba(164, 139, 255, 0.18);
+      color: var(--pad-accent);
+    }
+
+    .pad-bar svg,
+    .pad-tools svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .pad-swatch span {
+      width: 20px;
+      height: 20px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-radius: 50%;
+      box-sizing: border-box;
+    }
+
+    .pad-swatch[aria-pressed='true'] {
+      background: transparent;
+    }
+
+    .pad-swatch[aria-pressed='true'] span {
+      box-shadow: 0 0 0 2px var(--pad-bg), 0 0 0 4px var(--pad-accent);
+    }
+
+    .pad-size span {
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Desfoque e escurecimento da câmera, para mexer sem parar de gravar. */
+    .pad-look {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      z-index: 10;
+      display: grid;
+      grid-template-columns: auto 1fr 34px;
+      align-items: center;
+      gap: 6px 12px;
+      width: 300px;
+      padding: 12px 14px;
+      border: 1px solid var(--pad-line);
+      border-radius: 14px;
+      box-sizing: border-box;
+      background: var(--pad-bar);
+      font-size: 12px;
+      font-weight: 500;
+      transform: translateX(-50%);
+    }
+
+    .pad-look.hidden,
+    body.is-drawing .pad-look {
+      display: none;
+    }
+
+    .pad-look input[type='range'] {
+      width: 100%;
+      height: 28px;
+      margin: 0;
+      accent-color: var(--pad-accent);
+      cursor: pointer;
+    }
+
+    .pad-look output {
+      color: var(--pad-text-dim);
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="pad-stage" id="pad-stage">
+    <video class="pad-screen hidden" id="pad-screen" muted playsinline></video>
+    <div class="pad-camera hidden" id="pad-camera">
+      <img id="pad-camera-image" alt="" draggable="false">
+    </div>
+    <canvas id="pad-ink"></canvas>
+    <canvas id="pad-ink-live" aria-hidden="true"></canvas>
+  </div>
+
+  <div class="pad-bar" id="pad-bar" role="toolbar" aria-label="Ferramentas de desenho">
+    <button type="button" id="pad-draw" title="Riscar" aria-label="Riscar" aria-pressed="true">
+      <span id="pad-tools-icon" style="display: contents"></span>
+    </button>
+    <button type="button" class="pad-more" id="pad-tools-toggle" title="Mais ferramentas: formas, tracejado e preenchimento" aria-label="Mais ferramentas" aria-pressed="false" aria-controls="pad-tools">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <span class="divider"></span>
+    <div id="pad-colors" style="display: contents"></div>
+    <button type="button" class="pad-more" id="pad-palette-toggle" title="Mais cores" aria-label="Mais cores" aria-pressed="false" aria-controls="pad-palette">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <span class="divider"></span>
+    <div id="pad-sizes" style="display: contents"></div>
+    <span class="divider"></span>
+    <button type="button" id="pad-eraser" title="Borracha (E)" aria-label="Borracha" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a2 2 0 0 1 2.8 0l5.2 5.2a2 2 0 0 1 0 2.8L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-undo" title="Desfazer (⌘Z)" aria-label="Desfazer" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></svg>
+    </button>
+    <button type="button" id="pad-redo" title="Refazer (⇧⌘Z)" aria-label="Refazer" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></svg>
+    </button>
+    <button type="button" id="pad-clear" title="Limpar tudo" aria-label="Limpar tudo" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1"/><path d="M5 14h14l1.97 6.77A1 1 0 0 1 20 22H4a1 1 0 0 1-.97-1.23Z"/><path d="m8 22 1-4"/><path d="m16 22-1-4"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-look-toggle" title="Desfoque e escurecimento da câmera" aria-label="Desfoque e escurecimento da câmera" aria-pressed="false" aria-controls="pad-look" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10"/><path d="M18 6h2"/><circle cx="16" cy="6" r="2"/><path d="M4 12h2"/><path d="M10 12h10"/><circle cx="8" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/></svg>
+    </button>
+  </div>
+
+  <div class="pad-bar pad-nav" id="pad-nav" role="toolbar" aria-label="Navegação do quadro">
+    <button type="button" id="pad-hand" title="Mover o quadro (segure Espaço ou o botão da caneta)" aria-label="Mover o quadro" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg>
+    </button>
+    <button type="button" id="pad-move" title="Mover uma forma: clique nela e arraste (V)" aria-label="Mover uma forma" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/></svg>
+    </button>
+    <button type="button" id="pad-lock" title="Travar a tela de trás: o mouse não clica em nada nela" aria-label="Travar a tela de trás" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path class="lock-closed" d="M8 11V7a4 4 0 0 1 8 0v4"/><path class="lock-open" d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-zoom-out" title="Afastar (⌘−)" aria-label="Afastar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <button type="button" class="pad-zoom-value" id="pad-zoom-reset" title="Voltar ao início (⌘0)" aria-label="Voltar ao início" disabled>100%</button>
+    <button type="button" id="pad-zoom-in" title="Aproximar (⌘+)" aria-label="Aproximar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-board-prev" title="Quadro anterior (Page Up)" aria-label="Quadro anterior" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <span class="pad-board-label" id="pad-board-label" title="Quadro na tela e quantos existem" aria-live="polite">1/1</span>
+    <button type="button" id="pad-board-next" title="Próximo quadro (Page Down)" aria-label="Próximo quadro" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+    <button type="button" id="pad-board-new" title="Novo quadro" aria-label="Novo quadro">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 8.5v7"/><path d="M8.5 12h7"/></svg>
+    </button>
+    <button type="button" id="pad-board-remove" title="Apagar este quadro" aria-label="Apagar este quadro" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-save" title="Salvar este quadro no computador (⌘S)" aria-label="Salvar este quadro no computador">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+    </button>
+    <button type="button" id="pad-open" title="Abrir um quadro salvo" aria-label="Abrir um quadro salvo" aria-pressed="false" aria-controls="pad-library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button type="button" id="pad-options-toggle" title="Opções da prancheta" aria-label="Opções da prancheta" aria-pressed="false" aria-controls="pad-options">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    </button>
+  </div>
+
+  <div class="pad-tools hidden" id="pad-tools" role="group" aria-label="Mais ferramentas">
+    <span>Ferramenta</span>
+    <div class="pad-tools-row" id="pad-kinds"></div>
+    <span>Traço</span>
+    <div class="pad-tools-row" id="pad-dashes"></div>
+    <span>Preenchimento</span>
+    <div class="pad-tools-row" id="pad-fills"></div>
+  </div>
+
+  <div class="pad-palette hidden" id="pad-palette" role="group" aria-label="Mais cores"></div>
+
+  <div class="pad-options hidden" id="pad-options" role="group" aria-label="Passo do zoom">
+    <span>Passo do zoom</span>
+  </div>
+
+  <div class="pad-library hidden" id="pad-library" role="group" aria-label="Quadros salvos"></div>
+  <div class="pad-notice hidden" id="pad-notice" role="status"></div>
+
+  <div class="pad-look hidden" id="pad-look" role="group" aria-label="Aparência da câmera">
+    <label for="pad-look-blur">Desfoque</label>
+    <input type="range" id="pad-look-blur" min="0" max="100" step="1" value="0">
+    <output id="pad-look-blur-value" for="pad-look-blur">0</output>
+    <label for="pad-look-dim">Escurecer</label>
+    <input type="range" id="pad-look-dim" min="0" max="90" step="1" value="0">
+    <output id="pad-look-dim-value" for="pad-look-dim">0%</output>
+  </div>
+
+  <script src="../camera/recording-scenes.js"></script>
+  <script src="scene-drawing.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const drawing = window.SceneDrawing;
+      const scenes = window.RecordingScenes;
+      const stage = document.getElementById('pad-stage');
+      const screenVideo = document.getElementById('pad-screen');
+      const camera = document.getElementById('pad-camera');
+      const cameraImage = document.getElementById('pad-camera-image');
+      const ink = document.getElementById('pad-ink');
+      const surface = drawing.createDrawingSurface(ink, document.getElementById('pad-ink-live'));
+      const api = window.electronAPI;
+      const TOOL_KEY = 'clacut_drawing_tool';
+
+      // ─── Proporção e posição da tela gravada dentro da mesa ───
+      let aspect = 16 / 9;
+      let cameraRect = null;
+      let look = { blur: 0, dim: 0 };
+      // A tela gravada está aparecendo ao vivo: a câmera já vem nela.
+      let mirrorActive = false;
+
+      function layout() {
+        const available = { width: window.innerWidth, height: window.innerHeight };
+        let width = available.width;
+        let height = width / aspect;
+        if (height > available.height) {
+          height = available.height;
+          width = height * aspect;
+        }
+        stage.style.width = `${width}px`;
+        stage.style.height = `${height}px`;
+        stage.style.left = `${(available.width - width) / 2}px`;
+        stage.style.top = `${(available.height - height) / 2}px`;
+        surface.resize(width, height, drawing.getCanvasDensity(width, height, window.devicePixelRatio || 1));
+        layoutCamera(width, height);
+      }
+
+      /** A câmera no lugar e com a aparência que tem na tela gravada. */
+      function layoutCamera(stageWidth, stageHeight) {
+        const showCamera = Boolean(cameraRect) && !mirrorActive;
+        camera.classList.toggle('hidden', !showCamera);
+        if (!showCamera) return;
+
+        const width = cameraRect.width * stageWidth;
+        const height = cameraRect.height * stageHeight;
+        camera.style.left = `${cameraRect.x * stageWidth}px`;
+        camera.style.top = `${cameraRect.y * stageHeight}px`;
+        camera.style.width = `${width}px`;
+        camera.style.height = `${height}px`;
+        camera.style.borderRadius = `${(cameraRect.radiusPercent / 100) * Math.min(width, height)}px`;
+
+        const radius = scenes.getBlurRadius(look.blur, Math.min(width, height));
+        const filters = [];
+        if (radius >= 0.05) filters.push(`blur(${radius.toFixed(2)}px)`);
+        if (look.dim > 0) filters.push(`brightness(${(1 - look.dim / 100).toFixed(3)})`);
+        cameraImage.style.filter = filters.join(' ');
+        // O desfoque clareia as bordas: a imagem cresce um pouco para escondê-las.
+        cameraImage.style.transform = radius >= 0.05 ? `scale(${(1 + (4 * radius) / Math.min(width, height)).toFixed(4)})` : '';
+      }
+
+      layout();
+      window.addEventListener('resize', layout);
+
+      // ─── Ferramentas ───
+      // O que a caneta risca fica guardado de uma gravação para a outra. `even`
+      // é a proporção travada do quadrado e do círculo: vale só aqui, porque a
+      // forma já sai da prancheta com os pontos certos.
+      let tool = drawing.normalizeTool(null);
+      let even = false;
+      try {
+        const stored = JSON.parse(localStorage.getItem(TOOL_KEY));
+        tool = drawing.normalizeTool(stored);
+        even = Boolean(stored && stored.even === true) && ['rect', 'ellipse'].includes(tool.kind);
+      } catch (_err) { /* fica com a ferramenta inicial */ }
+
+      const icon = (inner, width = 1.8, box = 24) => `<svg viewBox="0 0 ${box} 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+      // `key` é a tecla de atalho; quadrado e círculo saem também segurando Shift.
+      const TOOLS = [
+        { kind: 'pen', label: 'Caneta', key: 'KeyP', icon: icon('<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8L2 21.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/><path d="m15 5 4 4"/>') },
+        { kind: 'marker', label: 'Marca-texto', key: 'KeyM', icon: icon('<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>') },
+        { kind: 'line', label: 'Linha', key: 'KeyL', icon: icon('<path d="M5 19 19 5"/>') },
+        { kind: 'arrow', label: 'Seta', key: 'KeyA', icon: icon('<path d="M5 19 19 5"/><path d="M10 5h9v9"/>') },
+        { kind: 'rect', label: 'Retângulo', key: 'KeyR', icon: icon('<rect x="2.5" y="6" width="19" height="12" rx="1.5"/>') },
+        { kind: 'rect', even: true, label: 'Quadrado', icon: icon('<rect x="5" y="5" width="14" height="14" rx="1.5"/>') },
+        { kind: 'ellipse', label: 'Elipse', key: 'KeyO', icon: icon('<ellipse cx="12" cy="12" rx="9.5" ry="6"/>') },
+        { kind: 'ellipse', even: true, label: 'Círculo', icon: icon('<circle cx="12" cy="12" r="7.5"/>') }
+      ];
+      const DASH_CHOICES = [
+        { dash: 'solid', label: 'Traço contínuo', icon: icon('<path d="M3 12h34"/>', 2, 40) },
+        { dash: 'long', label: 'Tracejado longo', icon: icon('<path d="M3 12h8"/><path d="M16 12h8"/><path d="M29 12h8"/>', 2, 40) },
+        { dash: 'short', label: 'Tracejado curto', icon: icon('<path d="M3 12h3"/><path d="M10.75 12h3"/><path d="M18.5 12h3"/><path d="M26.25 12h3"/><path d="M34 12h3"/>', 2, 40) },
+        { dash: 'dot', label: 'Pontilhado', icon: icon('<path d="M4 12h.01"/><path d="M10.4 12h.01"/><path d="M16.8 12h.01"/><path d="M23.2 12h.01"/><path d="M29.6 12h.01"/><path d="M36 12h.01"/>', 2.6, 40) }
+      ];
+      const FILL_CHOICES = [
+        { fill: false, label: 'Só o contorno', icon: icon('<rect x="5" y="5" width="14" height="14" rx="2"/>') },
+        { fill: true, label: 'Preenchida', icon: icon('<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>') }
+      ];
+      const COLOR_NAMES = [
+        'Branco', 'Amarelo', 'Vermelho', 'Verde', 'Azul', 'Preto',
+        'Laranja', 'Rosa', 'Roxo', 'Turquesa', 'Verde-limão', 'Cinza',
+        'Vermelho forte', 'Âmbar', 'Verde escuro', 'Azul forte', 'Violeta', 'Marrom'
+      ];
+      const colorName = (color) => COLOR_NAMES[drawing.PALETTE.indexOf(color)] || color;
+      // Na barra ficam quatro cores fixas e uma vaga para a última escolhida na cartela.
+      const QUICK_COLORS = drawing.COLORS.slice(0, 4);
+      const RECENT_COLOR_KEY = 'clacut_pad_recent_color';
+      let recentColor = drawing.COLORS[4];
+      try {
+        const stored = localStorage.getItem(RECENT_COLOR_KEY);
+        if (drawing.PALETTE.includes(stored) && !QUICK_COLORS.includes(stored)) recentColor = stored;
+      } catch (_err) { /* fica com a cor inicial da vaga */ }
+      if (!QUICK_COLORS.includes(tool.color) && drawing.PALETTE.includes(tool.color)) recentColor = tool.color;
+      const SIZE_NAMES = ['Traço fino', 'Traço médio', 'Traço grosso'];
+
+      const drawButton = document.getElementById('pad-draw');
+      const toolsToggle = document.getElementById('pad-tools-toggle');
+      const toolsPanel = document.getElementById('pad-tools');
+      const toolsIcon = document.getElementById('pad-tools-icon');
+      const paletteToggle = document.getElementById('pad-palette-toggle');
+      const palettePanel = document.getElementById('pad-palette');
+      const eraserButton = document.getElementById('pad-eraser');
+      const undoButton = document.getElementById('pad-undo');
+      const redoButton = document.getElementById('pad-redo');
+      const clearButton = document.getElementById('pad-clear');
+      const kindButtons = [];
+      const colorButtons = [];    // as cores fixas da barra e as da cartela
+      const sizeButtons = [];
+      const dashButtons = [];
+      const fillButtons = [];
+
+      /** Um botão do painel de ferramentas, com dica e nome para leitores de tela. */
+      function addChoice(rowId, className, label, content, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        if (className) button.className = className;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        if (typeof content === 'string') button.innerHTML = content;
+        else button.appendChild(content);
+        button.onclick = onClick;
+        document.getElementById(rowId).appendChild(button);
+        return button;
+      }
+
+      function currentTool() {
+        return TOOLS.find((item) => item.kind === tool.kind && Boolean(item.even) === even) || TOOLS[0];
+      }
+
+      function refreshTools() {
+        const drawingTool = !tool.eraser;
+        const hasFill = drawingTool && (tool.kind === 'rect' || tool.kind === 'ellipse');
+        const current = currentTool();
+        kindButtons.forEach(([button, item]) => {
+          button.setAttribute('aria-pressed', String(drawingTool && item === current));
+        });
+        colorButtons.forEach(([button, color]) => {
+          button.setAttribute('aria-pressed', String(drawingTool && tool.color === color));
+        });
+        sizeButtons.forEach(([button, size]) => {
+          button.setAttribute('aria-pressed', String(tool.size === size));
+        });
+        dashButtons.forEach(([button, dash]) => {
+          button.setAttribute('aria-pressed', String(drawingTool && tool.dash === dash));
+        });
+        fillButtons.forEach(([button, fill]) => {
+          button.disabled = !hasFill;
+          button.setAttribute('aria-pressed', String(hasFill && tool.fill === fill));
+        });
+        eraserButton.setAttribute('aria-pressed', String(tool.eraser));
+        // A vaga da barra mostra a última cor escolhida na cartela.
+        recentDot.style.background = recentColor;
+        recentButton.title = colorName(recentColor);
+        recentButton.setAttribute('aria-label', colorName(recentColor));
+        recentButton.setAttribute('aria-pressed', String(drawingTool && tool.color === recentColor));
+        // O lápis da barra mostra a ferramenta em uso.
+        toolsIcon.innerHTML = current.icon;
+        drawButton.title = `Riscar com: ${current.label}`;
+      }
+
+      /**
+       * Muda a ferramenta; `even` (quadrado e círculo) vai junto nas mudanças.
+       * Escolher o que riscar é sair da mãozinha e do dedo.
+       */
+      function setTool(changes) {
+        const { even: nextEven, ...rest } = changes;
+        if (nextEven !== undefined) even = nextEven === true;
+        tool = drawing.normalizeTool({ ...tool, ...rest });
+        if (rest.color && !QUICK_COLORS.includes(tool.color)) recentColor = tool.color;
+        try {
+          localStorage.setItem(TOOL_KEY, JSON.stringify({ ...tool, even }));
+          localStorage.setItem(RECENT_COLOR_KEY, recentColor);
+        } catch (_err) { /* vale só até fechar */ }
+        refreshTools();
+        setMode('draw');
+      }
+
+      for (const item of TOOLS) {
+        const label = item.key ? `${item.label} (${item.key.slice(3)})` : `${item.label} (ou segure Shift)`;
+        const button = addChoice('pad-kinds', 'pad-kind', label, item.icon, () => {
+          setTool({ kind: item.kind, even: Boolean(item.even), eraser: false });
+        });
+        button.setAttribute('aria-label', item.label);
+        kindButtons.push([button, item]);
+      }
+
+      const swatch = (color) => {
+        const dot = document.createElement('span');
+        dot.style.background = color;
+        return dot;
+      };
+      for (const color of QUICK_COLORS) {
+        const button = addChoice('pad-colors', 'pad-swatch', colorName(color), swatch(color), () => setTool({ color, eraser: false }));
+        colorButtons.push([button, color]);
+      }
+      const recentDot = swatch(recentColor);
+      const recentButton = addChoice('pad-colors', 'pad-swatch pad-swatch-recent', colorName(recentColor), recentDot, () => setTool({ color: recentColor, eraser: false }));
+      // A cartela: escolher uma cor fecha a cartela e, se ela não é das fixas, ocupa a vaga.
+      for (const color of drawing.PALETTE) {
+        const button = addChoice('pad-palette', 'pad-swatch', colorName(color), swatch(color), () => {
+          setTool({ color, eraser: false });
+          closePalette();
+        });
+        colorButtons.push([button, color]);
+      }
+
+      drawing.SIZES.forEach((size, index) => {
+        const dot = document.createElement('span');
+        dot.style.width = dot.style.height = `${6 + index * 5}px`;
+        const button = addChoice('pad-sizes', 'pad-size', SIZE_NAMES[index] || 'Espessura', dot, () => setTool({ size }));
+        sizeButtons.push([button, size]);
+      });
+
+      for (const item of DASH_CHOICES) {
+        const button = addChoice('pad-dashes', 'pad-dash', item.label, item.icon, () => setTool({ dash: item.dash, eraser: false }));
+        dashButtons.push([button, item.dash]);
+      }
+
+      for (const item of FILL_CHOICES) {
+        const button = addChoice('pad-fills', 'pad-fill', item.label, item.icon, () => setTool({ fill: item.fill, eraser: false }));
+        fillButtons.push([button, item.fill]);
+      }
+
+      eraserButton.onclick = () => setTool({ eraser: !tool.eraser });
+      // O lápis volta a riscar com a ferramenta em uso (sai da borracha, da mãozinha e do dedo).
+      drawButton.onclick = () => setTool({ eraser: false });
+      refreshTools();
+
+      // Os painéis da barra de cima (mais ferramentas, mais cores, aparência
+      // da câmera) abrem no mesmo lugar: um de cada vez.
+      function closeTools() {
+        toolsPanel.classList.add('hidden');
+        toolsToggle.setAttribute('aria-pressed', 'false');
+      }
+
+      function closePalette() {
+        palettePanel.classList.add('hidden');
+        paletteToggle.setAttribute('aria-pressed', 'false');
+      }
+
+      toolsToggle.onclick = () => {
+        const open = toolsPanel.classList.contains('hidden');
+        closePalette();
+        closeLookPanel();
+        toolsPanel.classList.toggle('hidden', !open);
+        toolsToggle.setAttribute('aria-pressed', String(open));
+      };
+
+      paletteToggle.onclick = () => {
+        const open = palettePanel.classList.contains('hidden');
+        closeTools();
+        closeLookPanel();
+        palettePanel.classList.toggle('hidden', !open);
+        paletteToggle.setAttribute('aria-pressed', String(open));
+      };
+
+      function sendCommand(type) {
+        if (api) api.sendDrawingPadEvent({ type });
+      }
+      undoButton.onclick = () => sendCommand('undo');
+      redoButton.onclick = () => sendCommand('redo');
+
+      // ─── Quadros: vários desenhos na mesma gravação ───
+      const boardPrevButton = document.getElementById('pad-board-prev');
+      const boardNextButton = document.getElementById('pad-board-next');
+      const boardNewButton = document.getElementById('pad-board-new');
+      const boardRemoveButton = document.getElementById('pad-board-remove');
+      const boardLabel = document.getElementById('pad-board-label');
+      let historyStatus = { canUndo: false, canRedo: false, canClear: false };
+      let boards = { index: 0, count: 1, canAdd: true, canRemove: false, canRestore: false };
+
+      function sendBoard(action) {
+        if (!api || stroke || pan || move) return;
+        // A vista ainda a caminho é do quadro que está saindo.
+        if (viewFrame !== null) flushView();
+        // O desfoque ainda a caminho também é do quadro que está saindo; o do quadro que entra chega do aplicativo.
+        flushLook();
+        api.sendDrawingPadEvent({ type: 'board', action });
+      }
+
+      function showBoards() {
+        boardLabel.textContent = `${boards.index + 1}/${boards.count}`;
+        boardPrevButton.disabled = boards.index <= 0;
+        boardNextButton.disabled = boards.index >= boards.count - 1;
+        boardNewButton.disabled = !boards.canAdd;
+        boardNewButton.title = boards.canAdd ? 'Novo quadro' : 'Limite de quadros atingido';
+        boardRemoveButton.disabled = !boards.canRemove;
+        boardRemoveButton.title = boards.canRemove ? 'Apagar este quadro' : 'O único quadro não se apaga: use Limpar tudo';
+        clearButton.disabled = !historyStatus.canClear;
+      }
+
+      boardPrevButton.onclick = () => sendBoard('prev');
+      boardNextButton.onclick = () => sendBoard('next');
+      boardNewButton.onclick = () => sendBoard('new');
+      clearButton.onclick = () => sendCommand('clear');
+      // Apagar leva o quadro com o desenho; por alguns segundos dá para desfazer.
+      boardRemoveButton.onclick = () => {
+        if (!boards.canRemove || stroke || pan) return;
+        const number = boards.index + 1;
+        sendBoard('remove');
+        notice(`Quadro ${number} apagado`, { label: 'Desfazer', run: () => sendBoard('restore') }, 8000);
+      };
+
+      function applyHistory(history) {
+        if (!history) return;
+        historyStatus = { canUndo: Boolean(history.canUndo), canRedo: Boolean(history.canRedo), canClear: Boolean(history.canClear) };
+        if (history.boards) boards = history.boards;
+        undoButton.disabled = !historyStatus.canUndo;
+        redoButton.disabled = !historyStatus.canRedo;
+        showBoards();
+      }
+
+      // ─── Avisos curtos e quadros salvos no computador ───
+      const noticeBox = document.getElementById('pad-notice');
+      const saveButton = document.getElementById('pad-save');
+      const openButton = document.getElementById('pad-open');
+      const libraryPanel = document.getElementById('pad-library');
+      // Fundo da imagem salva: escuro, porque o traço inicial é claro.
+      const BOARD_IMAGE_BACKGROUND = '#17171b';
+      const BOARD_IMAGE_WIDTH = 1920;   // largura de uma tela na imagem
+      const BOARD_IMAGE_LIMIT = 8192;   // maior lado da imagem
+      let noticeTimer = null;
+      let saving = false;
+
+      /** Aviso curto; `action` ({ label, run }) acrescenta um botão a ele. */
+      function notice(text, action = null, duration = 4000) {
+        closeLibrary();
+        closeOptions();
+        clearTimeout(noticeTimer);
+        noticeBox.textContent = text;
+        if (action) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = action.label;
+          button.onclick = () => {
+            noticeBox.classList.add('hidden');
+            action.run();
+          };
+          noticeBox.appendChild(button);
+        }
+        noticeBox.classList.remove('hidden');
+        noticeTimer = setTimeout(() => noticeBox.classList.add('hidden'), duration);
+      }
+
+      function closeLibrary() {
+        libraryPanel.classList.add('hidden');
+        openButton.setAttribute('aria-pressed', 'false');
+      }
+
+      /**
+       * O quadro como imagem. Desenho que cabe na tela sai do tamanho da tela,
+       * como apareceu na gravação; o que foi além dela entra inteiro, com margem,
+       * e a imagem nunca fica menor que uma tela (ver getBoardImageArea).
+       */
+      async function renderBoardImage(strokes) {
+        const area = drawing.getBoardImageArea(drawing.getStrokesBounds(strokes, aspect));
+        const spanX = area.x1 - area.x0;
+        const spanY = area.y1 - area.y0;
+        // Pixels de uma tela de largura e de altura, sem passar do limite.
+        const unitWidth = Math.min(BOARD_IMAGE_WIDTH, BOARD_IMAGE_LIMIT / spanX, (BOARD_IMAGE_LIMIT / spanY) * aspect);
+        const unitHeight = unitWidth / aspect;
+        const width = Math.max(1, Math.round(spanX * unitWidth));
+        const height = Math.max(1, Math.round(spanY * unitHeight));
+
+        // O traço vai num canvas à parte: a borracha apaga traço, não o fundo.
+        const inkCanvas = document.createElement('canvas');
+        inkCanvas.width = width;
+        inkCanvas.height = height;
+        const inkContext = inkCanvas.getContext('2d');
+        inkContext.setTransform(1, 0, 0, 1, -area.x0 * unitWidth, -area.y0 * unitHeight);
+        for (const item of strokes) drawing.drawStroke(inkContext, item, unitWidth, unitHeight, 0, true);
+
+        const image = document.createElement('canvas');
+        image.width = width;
+        image.height = height;
+        const context = image.getContext('2d');
+        context.fillStyle = BOARD_IMAGE_BACKGROUND;
+        context.fillRect(0, 0, width, height);
+        context.drawImage(inkCanvas, 0, 0);
+        const blob = await new Promise((resolve) => image.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('imagem vazia');
+        return blob.arrayBuffer();
+      }
+
+      async function saveBoard() {
+        if (!api || saving || stroke) return;
+        const strokes = surface.strokes();
+        if (!drawing.getStrokesBounds(strokes, aspect)) {
+          notice('Nada para salvar: o quadro está vazio.');
+          return;
+        }
+        saving = true;
+        saveButton.disabled = true;
+        try {
+          const result = await api.saveDrawingBoard(await renderBoardImage(strokes));
+          notice((result && result.message) || 'Não foi possível salvar o quadro.');
+        } catch (err) {
+          console.warn('[Prancheta] Não foi possível salvar o quadro:', err.message);
+          notice('Não foi possível salvar o quadro.');
+        } finally {
+          saving = false;
+          saveButton.disabled = false;
+        }
+      }
+
+      async function openLibrary() {
+        const saved = (await api.listDrawingBoards()) || [];
+        libraryPanel.textContent = '';
+        if (!saved.length) {
+          const empty = document.createElement('p');
+          empty.textContent = 'Nenhum quadro salvo ainda.';
+          libraryPanel.appendChild(empty);
+        }
+        for (const item of saved) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          const name = document.createElement('span');
+          name.textContent = item.name;
+          const date = document.createElement('span');
+          date.textContent = new Date(item.savedAt).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+          button.append(name, date);
+          button.onclick = async () => {
+            const result = await api.openDrawingBoard(item.file);
+            notice((result && result.message) || 'Não foi possível abrir esse quadro.');
+          };
+          libraryPanel.appendChild(button);
+        }
+        // A lista ocupa o lugar dos avisos.
+        clearTimeout(noticeTimer);
+        noticeBox.classList.add('hidden');
+        libraryPanel.classList.remove('hidden');
+        openButton.setAttribute('aria-pressed', 'true');
+      }
+
+      saveButton.onclick = saveBoard;
+      openButton.onclick = () => {
+        if (!api) return;
+        closeOptions();
+        if (libraryPanel.classList.contains('hidden')) openLibrary();
+        else closeLibrary();
+      };
+
+      window.addEventListener('keydown', (event) => {
+        const command = event.metaKey || event.ctrlKey;
+        if (command && event.code === 'KeyZ') {
+          event.preventDefault();
+          sendCommand(event.shiftKey ? 'redo' : 'undo');
+        } else if (command && event.code === 'KeyS') {
+          event.preventDefault();
+          saveBoard();
+        } else if (event.code === 'PageUp' || event.code === 'PageDown') {
+          event.preventDefault();
+          sendBoard(event.code === 'PageUp' ? 'prev' : 'next');
+        } else if (command && (event.code === 'Equal' || event.code === 'NumpadAdd')) {
+          event.preventDefault();
+          stepZoom(1);
+        } else if (command && (event.code === 'Minus' || event.code === 'NumpadSubtract')) {
+          event.preventDefault();
+          stepZoom(-1);
+        } else if (command && (event.code === 'Digit0' || event.code === 'Numpad0')) {
+          event.preventDefault();
+          setView(null);
+        } else if (!command && !event.altKey && TOOLS.some((item) => item.key === event.code)) {
+          setTool({ kind: TOOLS.find((item) => item.key === event.code).kind, even: false, eraser: false });
+        } else if (!command && !event.altKey && event.code === 'KeyE') {
+          setTool({ eraser: !tool.eraser });
+        } else if (!command && !event.altKey && event.code === 'KeyH') {
+          setHandSticky(!handSticky);
+        } else if (!command && !event.altKey && event.code === 'KeyV') {
+          setMode(moveSticky ? 'draw' : 'move');
+        } else if (!command && !event.altKey && event.code === 'Space') {
+          // Espaço segurado vira mãozinha; não pode acionar o botão que estiver em foco.
+          event.preventDefault();
+          if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          spaceHeld = true;
+          refreshHand();
+        }
+      });
+
+      window.addEventListener('keyup', (event) => {
+        if (event.code !== 'Space') return;
+        event.preventDefault();
+        spaceHeld = false;
+        refreshHand();
+      });
+
+      window.addEventListener('blur', () => {
+        spaceHeld = false;
+        refreshHand();
+      });
+
+      // ─── Vista do quadro: mãozinha e zoom ───
+      // O quadro é maior que a tela. A vista diz que pedaço dele aparece; ela
+      // vale igual aqui e na camada sobre a tela gravada, então quem assiste vê
+      // o quadro andar e ampliar junto.
+      const handButton = document.getElementById('pad-hand');
+      const zoomOutButton = document.getElementById('pad-zoom-out');
+      const zoomInButton = document.getElementById('pad-zoom-in');
+      const zoomResetButton = document.getElementById('pad-zoom-reset');
+      const HOME_VIEW = drawing.normalizeView(null);
+      let view = HOME_VIEW;
+      let viewFrame = null;
+      const moveButton = document.getElementById('pad-move');
+
+      /**
+       * O cursor do dedo: a mão apontando, com a ponta do dedo no ponto do
+       * clique. Apertando, a mão desce um pouco e ganha três risquinhos em
+       * volta da ponta. Vai em duas resoluções, para telas comuns e de alta
+       * densidade.
+       */
+      function fingerCursor(pressed) {
+        const ink = '%2316161a';
+        const hand = 'M6 14V4a2 2 0 0 1 4 0v5a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8z';
+        const taps = 'M8 -4.6v2.2M2.5 -2.4l1.6 1.6M13.5 -2.4l-1.6 1.6';
+        const image = (size) => `url("data:image/svg+xml,`
+          + `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='-4 -6 32 32' fill='none' stroke-linecap='round' stroke-linejoin='round'>`
+          + `<g transform='translate(0 ${pressed ? 1.5 : 0})' stroke='${ink}' stroke-width='1.5'><path fill='white' d='${hand}'/><path d='M10 9v3M14 10v2M18 11v1'/></g>`
+          + (pressed ? `<path stroke='${ink}' stroke-width='3.4' d='${taps}'/><path stroke='white' stroke-width='1.6' d='${taps}'/>` : '')
+          + `</svg>")`;
+        // A ponta do dedo fica em (12, 8) do cursor de 32 pixels.
+        return `image-set(${image(32)} 1x, ${image(64)} 2x) 12 8, pointer`;
+      }
+      document.documentElement.style.setProperty('--pad-finger', fingerCursor(false));
+      document.documentElement.style.setProperty('--pad-finger-down', fingerCursor(true));
+      let handSticky = false;  // botão da mãozinha ligado
+      let moveSticky = false;  // botão do dedo ligado: pega e arrasta formas
+      let spaceHeld = false;   // Espaço segurado
+      let pan = null;          // arrasto em andamento: { pointerId, x, y }
+      let move = null;         // forma sendo arrastada: { pointerId, id, from, start, points, frame }
+
+      /** O que a caneta faz agora: riscar (lápis), mover o quadro ou mover uma forma. */
+      function refreshHand() {
+        document.body.classList.toggle('is-hand', handSticky || spaceHeld);
+        document.body.classList.toggle('is-finger', moveSticky);
+        if (!moveSticky) document.body.classList.remove('is-over-shape');
+        handButton.setAttribute('aria-pressed', String(handSticky));
+        moveButton.setAttribute('aria-pressed', String(moveSticky));
+        drawButton.setAttribute('aria-pressed', String(!handSticky && !moveSticky && !tool.eraser));
+      }
+
+      /** 'draw' (lápis ou borracha), 'hand' (mãozinha) ou 'move' (dedo). */
+      function setMode(mode) {
+        handSticky = mode === 'hand';
+        moveSticky = mode === 'move';
+        refreshHand();
+      }
+
+      function setHandSticky(on) {
+        setMode(on ? 'hand' : 'draw');
+      }
+
+      function showView() {
+        zoomResetButton.textContent = `${Math.round(view.zoom * 100)}%`;
+        zoomResetButton.disabled = drawing.sameView(view, HOME_VIEW);
+        zoomOutButton.disabled = view.zoom <= drawing.MIN_ZOOM;
+        zoomInButton.disabled = view.zoom >= drawing.MAX_ZOOM;
+      }
+
+      function flushView() {
+        if (viewFrame !== null) cancelAnimationFrame(viewFrame);
+        viewFrame = null;
+        if (api) api.sendDrawingPadEvent({ type: 'view', view });
+      }
+
+      /** Muda a vista aqui na hora e, uma vez por quadro, na tela gravada. */
+      function setView(next, fromApp = false) {
+        const normalized = drawing.normalizeView(next);
+        if (drawing.sameView(normalized, view)) return;
+        view = normalized;
+        surface.apply({ type: 'view', view });
+        showView();
+        if (!fromApp && viewFrame === null) viewFrame = requestAnimationFrame(flushView);
+      }
+
+      /** Ponto do evento dentro da tela gravada, em frações dela. */
+      function screenPoint(event) {
+        const rect = ink.getBoundingClientRect();
+        return [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
+      }
+
+      function stepZoom(direction) {
+        if (stroke || move) return;
+        setView(drawing.zoomViewAt(view, drawing.stepZoom(view.zoom, direction, zoomStep)));
+      }
+
+      handButton.onclick = () => setHandSticky(!handSticky);
+      moveButton.onclick = () => setMode(moveSticky ? 'draw' : 'move');
+      refreshHand();
+      zoomOutButton.onclick = () => stepZoom(-1);
+      zoomInButton.onclick = () => stepZoom(1);
+      zoomResetButton.onclick = () => setView(null);
+      showView();
+
+      // ─── Opções: de quanto em quanto os botões de zoom andam ───
+      const ZOOM_STEP_KEY = 'clacut_pad_zoom_step';
+      const optionsToggle = document.getElementById('pad-options-toggle');
+      const optionsPanel = document.getElementById('pad-options');
+      let zoomStep = drawing.DEFAULT_ZOOM_STEP;
+      try {
+        zoomStep = drawing.normalizeZoomStep(localStorage.getItem(ZOOM_STEP_KEY));
+      } catch (_err) { /* sem armazenamento: vale o padrão */ }
+
+      function closeOptions() {
+        optionsPanel.classList.add('hidden');
+        optionsToggle.setAttribute('aria-pressed', 'false');
+      }
+
+      const zoomStepButtons = drawing.ZOOM_STEP_CHOICES.map((step) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.step = String(step);
+        button.textContent = `${step}%`;
+        button.title = `Zoom de ${step} em ${step}`;
+        button.onclick = () => {
+          zoomStep = step;
+          try {
+            localStorage.setItem(ZOOM_STEP_KEY, String(step));
+          } catch (_err) { /* vale só até fechar */ }
+          showZoomStep();
+        };
+        optionsPanel.appendChild(button);
+        return button;
+      });
+
+      function showZoomStep() {
+        for (const button of zoomStepButtons) {
+          button.setAttribute('aria-pressed', String(Number(button.dataset.step) === zoomStep));
+        }
+      }
+      showZoomStep();
+
+      optionsToggle.onclick = () => {
+        const open = optionsPanel.classList.contains('hidden');
+        closeLibrary();
+        noticeBox.classList.add('hidden');
+        optionsPanel.classList.toggle('hidden', !open);
+        optionsToggle.setAttribute('aria-pressed', String(open));
+      };
+
+      // ─── Trava da tela de trás ───
+      // Com a tela desfocada não dá para ver onde o mouse clica. Travada, a
+      // camada do desenho segura os cliques e nada embaixo dela os recebe; o
+      // painel da gravação continua por cima e clicável.
+      // No Live Bunker707 a trava não é lembrada: a prancheta abre sempre
+      // destravada (numa live, ligar o desenho não pode prender o mouse de
+      // surpresa), e a tecla Esc destrava de qualquer programa.
+      const lockButton = document.getElementById('pad-lock');
+      let screenLocked = false;
+
+      function showLock() {
+        lockButton.setAttribute('aria-pressed', String(screenLocked));
+        lockButton.title = screenLocked
+          ? 'Tela de trás travada: o mouse não clica em nada nela. Toque para destravar (ou aperte Esc)'
+          : 'Travar a tela de trás: o mouse não clica em nada nela';
+        lockButton.setAttribute('aria-label', screenLocked ? 'Destravar a tela de trás' : 'Travar a tela de trás');
+      }
+
+      function sendLock() {
+        if (api) api.sendDrawingPadEvent({ type: 'lock', locked: screenLocked });
+      }
+
+      lockButton.onclick = () => {
+        screenLocked = !screenLocked;
+        showLock();
+        sendLock();
+        notice(screenLocked
+          ? 'Tela de trás travada: o mouse não clica em nada nela. Esc destrava.'
+          : 'Tela de trás destravada.');
+      };
+      showLock();
+      sendLock();
+      // Soltaram a trava por fora da prancheta (a tecla Esc): o cadeado acompanha.
+      if (api && api.onDrawingPadLock) {
+        api.onDrawingPadLock((next) => {
+          const locked = Boolean(next && next.locked);
+          if (locked === screenLocked) return;
+          screenLocked = locked;
+          showLock();
+          notice(screenLocked ? 'Tela de trás travada: o mouse não clica em nada nela. Esc destrava.' : 'Tela de trás destravada.');
+        });
+      }
+
+      // ─── Desfoque e escurecimento da câmera, ao vivo ───
+      const lookToggle = document.getElementById('pad-look-toggle');
+      const lookPanel = document.getElementById('pad-look');
+      const blurInput = document.getElementById('pad-look-blur');
+      const dimInput = document.getElementById('pad-look-dim');
+      const blurValue = document.getElementById('pad-look-blur-value');
+      const dimValue = document.getElementById('pad-look-dim-value');
+      blurInput.max = String(scenes.MAX_BLUR);
+      dimInput.max = String(scenes.MAX_DIM);
+      // Enquanto o controle é arrastado, o valor que volta do app não o puxa de volta.
+      let lookAdjustingUntil = 0;
+      let lookFrame = null;
+
+      function showLookValues() {
+        blurValue.textContent = blurInput.value;
+        dimValue.textContent = `${dimInput.value}%`;
+      }
+
+      function closeLookPanel() {
+        lookPanel.classList.add('hidden');
+        lookToggle.setAttribute('aria-pressed', 'false');
+      }
+
+      /**
+       * O que o desfoque e o escurecimento da cena em uso alcançam: a câmera,
+       * a tela inteira (cena que não mexe na câmera) ou nada.
+       */
+      function setLookAvailable(lookTarget) {
+        const label = lookTarget === 'screen'
+          ? 'Desfoque e escurecimento da tela'
+          : 'Desfoque e escurecimento da câmera';
+        lookToggle.disabled = !lookTarget;
+        lookToggle.title = lookTarget ? label : 'O desfoque e o escurecimento chegam com as cenas';
+        lookToggle.setAttribute('aria-label', label);
+        lookPanel.setAttribute('aria-label', label);
+        if (!lookTarget) closeLookPanel();
+      }
+
+      function receiveLook(next) {
+        if (performance.now() < lookAdjustingUntil) return;
+        blurInput.value = String(next.blur);
+        dimInput.value = String(next.dim);
+        showLookValues();
+      }
+
+      /** Antes de trocar de quadro: manda o desfoque pendente e volta a aceitar o que o aplicativo disser. */
+      function flushLook() {
+        if (lookFrame !== null) {
+          cancelAnimationFrame(lookFrame);
+          sendLook();
+        }
+        lookAdjustingUntil = 0;
+      }
+
+      function sendLook() {
+        lookFrame = null;
+        look = scenes.getSceneLook({ blur: Number(blurInput.value), dim: Number(dimInput.value) });
+        if (api) api.sendDrawingPadLook(look);
+        // Sem a tela gravada na prancheta, a imagem avulsa da câmera acompanha.
+        layout();
+      }
+
+      for (const input of [blurInput, dimInput]) {
+        input.addEventListener('input', () => {
+          lookAdjustingUntil = performance.now() + 600;
+          showLookValues();
+          if (lookFrame === null) lookFrame = requestAnimationFrame(sendLook);
+        });
+      }
+
+      lookToggle.onclick = () => {
+        closeTools();
+        closePalette();
+        const open = lookPanel.classList.toggle('hidden') === false;
+        lookToggle.setAttribute('aria-pressed', String(open));
+      };
+
+      // ─── Traço ───
+      // A prancheta desenha na hora o próprio traço e envia cada trecho ao
+      // processo principal, que o repassa à camada sobre a tela gravada.
+      // `shape` é a forma em andamento (ou null no risco à mão) e `origin` onde
+      // ela começou; `steady` vale para o que tem largura fixa, sem pressão.
+      let stroke = null;      // { id, pointerId, pending: [], pressure, shape, origin, steady }
+      let strokeCount = 0;
+      let flushFrame = null;
+      const ERASER_BUTTON = 5; // a ponta de trás de algumas canetas
+
+      function emit(event) {
+        surface.apply(event);
+        if (api) api.sendDrawingPadEvent(event);
+      }
+
+      /** Onde a caneta está no quadro, que pode estar arrastado ou ampliado. */
+      function toPoint(event) {
+        const [screenX, screenY] = screenPoint(event);
+        const [x, y] = drawing.screenToBoard(view, screenX, screenY);
+        return [x, y, event.pointerType === 'pen' ? event.pressure : 0.5];
+      }
+
+      function flushPoints() {
+        flushFrame = null;
+        if (!stroke || !stroke.pending.length) return;
+        const points = stroke.pending;
+        stroke.pending = [];
+        // Remessas pequenas, dentro do limite aceito pelo processo principal.
+        for (let start = 0; start < points.length; start += drawing.MAX_POINTS_PER_EVENT) {
+          emit({ type: 'points', id: stroke.id, points: points.slice(start, start + drawing.MAX_POINTS_PER_EVENT) });
+        }
+      }
+
+      function endStroke(event) {
+        if (!stroke || (event && event.pointerId !== stroke.pointerId)) return;
+        if (flushFrame !== null) cancelAnimationFrame(flushFrame);
+        flushPoints();
+        emit({ type: 'end', id: stroke.id });
+        stroke = null;
+        document.body.classList.remove('is-drawing');
+        // Enquanto o traço não chega ao histórico, já dá para desfazer e limpar.
+        applyHistory({ ...historyStatus, canUndo: true, canClear: true });
+      }
+
+      // O botão da caneta chega como botão do meio ou direito, conforme o
+      // programa da mesa: os dois arrastam o quadro.
+      const HAND_BUTTONS = [1, 2];
+
+      function endPan(event) {
+        if (!pan || (event && event.pointerId !== pan.pointerId)) return;
+        pan = null;
+        document.body.classList.remove('is-panning');
+        flushView();
+      }
+
+      /** Fecha tudo o que estiver aberto por cima do quadro. */
+      function closePanels() {
+        closeLookPanel();
+        closeTools();
+        closePalette();
+        closeLibrary();
+        closeOptions();
+      }
+
+      // ─── Dedo: pegar uma forma e levá-la para outro lugar ───
+      /** A forma que está embaixo do ponteiro (com uma folga de alguns pixels). */
+      function shapeUnder(event) {
+        const [screenX, screenY] = screenPoint(event);
+        const [x, y] = drawing.screenToBoard(view, screenX, screenY);
+        const slack = 8 / (ink.getBoundingClientRect().height * view.zoom);
+        return drawing.findShapeAt(surface.strokes(), x, y, aspect, slack);
+      }
+
+      function sendMove(end = false) {
+        if (!move) return;
+        if (move.frame !== null) cancelAnimationFrame(move.frame);
+        move.frame = null;
+        emit({ type: 'move', id: move.id, points: move.points, end });
+      }
+
+      function endMove(event) {
+        if (!move || (event && event.pointerId !== move.pointerId)) return;
+        sendMove(true);
+        move = null;
+        document.body.classList.remove('is-moving', 'is-drawing');
+        // Enquanto o passo não chega ao histórico, já dá para desfazer.
+        applyHistory({ ...historyStatus, canUndo: true });
+      }
+
+      ink.addEventListener('pointerdown', (event) => {
+        if (stroke || pan || move) return;
+        const hand = handSticky || spaceHeld || HAND_BUTTONS.includes(event.button);
+        if (hand) {
+          event.preventDefault();
+          closePanels();
+          ink.setPointerCapture(event.pointerId);
+          pan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+          document.body.classList.add('is-panning');
+          return;
+        }
+        if (moveSticky) {
+          event.preventDefault();
+          closePanels();
+          const shape = event.button === 0 ? shapeUnder(event) : null;
+          if (!shape) return;
+          // A vista que a camada conhece tem de ser a deste arrasto.
+          if (viewFrame !== null) flushView();
+          ink.setPointerCapture(event.pointerId);
+          const [screenX, screenY] = screenPoint(event);
+          move = {
+            pointerId: event.pointerId,
+            id: shape.id,
+            from: shape.points.map((point) => [...point]),
+            start: drawing.screenToBoard(view, screenX, screenY),
+            points: shape.points,
+            frame: null
+          };
+          document.body.classList.add('is-moving', 'is-drawing');
+          return;
+        }
+        if (event.button !== 0 && event.button !== ERASER_BUTTON) return;
+        event.preventDefault();
+        closePanels();
+        // A vista que a camada conhece tem de ser a deste traço.
+        if (viewFrame !== null) flushView();
+        ink.setPointerCapture(event.pointerId);
+        strokeCount += 1;
+        // A espessura escolhida vale na tela: com zoom, no quadro ela muda.
+        const strokeTool = drawing.normalizeTool({
+          ...tool,
+          size: tool.size / view.zoom,
+          eraser: tool.eraser || event.button === ERASER_BUTTON
+        });
+        const kind = drawing.getToolKind(strokeTool);
+        const first = toPoint(event);
+        if (kind !== 'pen') first[2] = 0.5;
+        stroke = {
+          id: `p${Date.now().toString(36)}-${strokeCount}`,
+          pointerId: event.pointerId,
+          pending: [],
+          pressure: first[2],
+          shape: drawing.isShapeTool(strokeTool) ? kind : null,
+          origin: first,
+          steady: kind !== 'pen'
+        };
+        document.body.classList.add('is-drawing');
+        emit({ type: 'begin', id: stroke.id, tool: strokeTool, point: first });
+      });
+
+      ink.addEventListener('pointermove', (event) => {
+        if (pan && event.pointerId === pan.pointerId) {
+          const rect = ink.getBoundingClientRect();
+          const next = drawing.panView(view, (event.clientX - pan.x) / rect.width, (event.clientY - pan.y) / rect.height);
+          pan.x = event.clientX;
+          pan.y = event.clientY;
+          setView(next);
+          return;
+        }
+        if (move && event.pointerId === move.pointerId) {
+          const [screenX, screenY] = screenPoint(event);
+          const [x, y] = drawing.screenToBoard(view, screenX, screenY);
+          move.points = move.from.map((point) => [point[0] + x - move.start[0], point[1] + y - move.start[1], point[2]]);
+          if (move.frame === null) move.frame = requestAnimationFrame(() => sendMove());
+          return;
+        }
+        // Com o dedo, o cursor avisa quando há uma forma para pegar.
+        if (moveSticky && !stroke) {
+          document.body.classList.toggle('is-over-shape', Boolean(shapeUnder(event)));
+          return;
+        }
+        if (!stroke || event.pointerId !== stroke.pointerId) return;
+        if (stroke.shape) {
+          // Forma: só importa onde a caneta está. Quadrado, círculo e Shift
+          // travam a proporção (ou o ângulo da linha e da seta).
+          let point = toPoint(event);
+          point[2] = 0.5;
+          if (even || event.shiftKey) point = drawing.constrainShapePoint(stroke.shape, stroke.origin, point, aspect);
+          stroke.pending = [point];
+          if (flushFrame === null) flushFrame = requestAnimationFrame(flushPoints);
+          return;
+        }
+        // A mesa envia mais posições do que quadros da tela: usa todas.
+        const samples = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [];
+        for (const sample of samples.length ? samples : [event]) {
+          const point = toPoint(sample);
+          // A leitura de pressão oscila: suavizada, a espessura não treme.
+          stroke.pressure = stroke.steady ? 0.5 : drawing.smoothPressure(stroke.pressure, point[2]);
+          point[2] = stroke.pressure;
+          stroke.pending.push(point);
+        }
+        if (flushFrame === null) flushFrame = requestAnimationFrame(flushPoints);
+      });
+
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        ink.addEventListener(type, (event) => {
+          endPan(event);
+          endMove(event);
+          endStroke(event);
+        });
+      }
+
+      // Rolar com dois dedos arrasta o quadro; pinça (ou ⌘ + rolagem) dá zoom
+      // em torno do cursor.
+      ink.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        if (stroke || pan || move) return;
+        const rect = ink.getBoundingClientRect();
+        if (event.ctrlKey || event.metaKey) {
+          const [screenX, screenY] = screenPoint(event);
+          setView(drawing.zoomViewAt(view, view.zoom * Math.exp(-event.deltaY * 0.01), screenX, screenY));
+        } else {
+          setView(drawing.panView(view, -event.deltaX / rect.width, -event.deltaY / rect.height));
+        }
+      }, { passive: false });
+      ink.addEventListener('contextmenu', (event) => event.preventDefault());
+
+      if (!api) return;
+
+      // ─── O que vem do processo principal ───
+      api.onDrawingEvent((event) => {
+        // Uma lista nova (desfazer, refazer, limpar) encerra o traço em andamento.
+        if (event && event.type === 'reset') {
+          stroke = null;
+          pan = null;
+          if (move && move.frame !== null) cancelAnimationFrame(move.frame);
+          move = null;
+          document.body.classList.remove('is-drawing', 'is-panning', 'is-moving');
+        }
+        if (event && event.type === 'view') {
+          setView(event.view, true);
+          return;
+        }
+        surface.apply(event);
+      });
+      api.onDrawingHistory(applyHistory);
+
+      api.onDrawingPadState((state) => {
+        if (!state) return;
+        if (state.aspect > 0) aspect = state.aspect;
+        cameraRect = state.camera || null;
+        look = scenes.getSceneLook(state.look);
+        setLookAvailable(state.lookTarget || null);
+        receiveLook(look);
+        applyHistory(state.history);
+        layout();
+      });
+
+      // ─── A tela gravada, ao vivo, por baixo do traço ───
+      let screenSourceId = null;
+      let screenStream = null;
+      let screenRequest = 0;
+
+      function setMirror(active) {
+        if (mirrorActive === active) return;
+        mirrorActive = active;
+        screenVideo.classList.toggle('hidden', !active);
+        api.sendDrawingPadMirror(active);
+        layout();
+      }
+
+      function stopScreen() {
+        screenRequest += 1;
+        if (screenStream) screenStream.getTracks().forEach((track) => track.stop());
+        screenStream = null;
+        screenVideo.srcObject = null;
+        setMirror(false);
+      }
+
+      async function startScreen(info) {
+        const request = ++screenRequest;
+        const scale = window.devicePixelRatio || 1;
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              mandatory: {
+                chromeMediaSource: 'desktop',
+                chromeMediaSourceId: info.sourceId,
+                // Não precisa de mais definição do que a tela da mesa mostra.
+                maxWidth: Math.max(640, Math.min(info.width || 1920, Math.round(window.innerWidth * scale))),
+                maxHeight: Math.max(360, Math.min(info.height || 1080, Math.round(window.innerHeight * scale))),
+                maxFrameRate: 30
+              }
+            }
+          });
+          if (request !== screenRequest) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          screenStream = stream;
+          screenVideo.srcObject = stream;
+          const [track] = stream.getVideoTracks();
+          if (track) {
+            track.addEventListener('ended', () => {
+              if (screenStream !== stream) return;
+              screenSourceId = null;
+              stopScreen();
+            });
+          }
+          await screenVideo.play();
+          if (request === screenRequest) setMirror(true);
+        } catch (err) {
+          // Sem a captura da tela a prancheta continua valendo, só com a câmera.
+          console.warn('[Prancheta] Não foi possível mostrar a tela gravada:', err.message);
+          if (request === screenRequest) {
+            screenSourceId = null;
+            setMirror(false);
+          }
+        }
+      }
+
+      api.onDrawingPadScreen((info) => {
+        const sourceId = (info && info.sourceId) || null;
+        if (sourceId === screenSourceId && (screenStream || !sourceId)) return;
+        stopScreen();
+        screenSourceId = sourceId;
+        if (sourceId) startScreen(info);
+      });
+
+      // Imagem da câmera, para orientar onde riscar quando a tela não aparece.
+      let frameUrl = null;
+      api.onDrawingPreviewFrame((data) => {
+        const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+        cameraImage.onload = () => {
+          if (frameUrl) URL.revokeObjectURL(frameUrl);
+          frameUrl = url;
+        };
+        cameraImage.src = url;
+      });
+    });
+  </script>
+</body>
+</html>
