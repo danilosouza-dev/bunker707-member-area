@@ -23,7 +23,7 @@ o texto diz "não medido".
 3. A limpeza é feita pelo próprio aplicativo com o **Isolamento de Som da Apple** (a unidade de áudio
    `AUSoundIsolation`, macOS 13 ou mais novo), no tipo **Voz**, por inteiro (100%), **duas vezes em série**. É o mesmo
    motor do "Remove Background Noise" do ScreenFlow.
-4. Depois dela, um **corte do som fraco** (um portão com 10 ms de antecipação) no nível **Forte** zera o resto baixo
+4. Depois dela, um **corte do som fraco** (um portão com 60 ms de antecipação; eram 10 ms até 06/12/2026) no nível **Forte** zera o resto baixo
    que sobra entre as falas.
 5. As duas passagens atrasam o som **112 ms**. Por isso o atraso extra do microfone, que existia para a boca acompanhar
    a câmera flutuante, passou de 120 ms para **0**.
@@ -264,8 +264,13 @@ dentro do AudioWorklet do microfone, depois da limpeza:
 
 Como funciona:
 
-- olha **10 ms à frente** do som que está saindo (o som passa por uma fila de 10 ms), para abrir antes de a palavra
-  começar e não comer o início dela;
+- olha **60 ms à frente** do som que está saindo (o som passa por uma fila de 60 ms), para abrir antes de a palavra
+  começar e não comer o início dela. Eram 10 ms: em 06/12/2026, falando baixo à noite, o produtor ouviu o começo de
+  frases e de palavras sumir na live (o "s", o "f", o "p" antes da vogal ficam abaixo do nível por mais de 10 ms). Com
+  60 ms, a voz sai 50 ms mais tarde que antes (112 + 60 ms no total); com a câmera flutuante a imagem chega uns 120 ms
+  depois, e a voz atrás da imagem por uns 50 ms não se nota. Não medido na voz dele: conferido só por teste automático
+  (um "s" de 50 ms a 0,048 antes da vogal sai inteiro com o Forte). Se o começo ainda sumir com o corte em Desligado, a
+  causa é a própria limpeza, não o corte;
 - abre no nível escolhido e só fecha abaixo da **metade** dele, para a voz que oscila em volta do nível não picar;
 - depois do último som acima do nível, continua aberto por **250 ms**;
 - o ganho sobe em **5 ms** e desce em **80 ms**, sem estalo.
@@ -289,7 +294,7 @@ function criarEfeitos(sampleRate) {
   const SIZE = 32768; // 0,68 s a 48 kHz: cabe o maior atraso com folga
   const MASK = SIZE - 1;
   const ring = new Float32Array(SIZE);
-  const ANTECIPA = Math.round(sampleRate * 0.01); // o corte olha 10 ms à frente do que está saindo
+  const ANTECIPA = Math.round(sampleRate * 0.06); // o corte olha 60 ms à frente do que está saindo
   const SEGURA = Math.round(sampleRate * 0.25); // aberto por 250 ms depois do último som acima do nível
   const SOBE = 1 / (sampleRate * 0.005);
   const DESCE = 1 / (sampleRate * 0.08);
@@ -423,7 +428,7 @@ Diferenças que importam:
    verdade (palma ou estalo na frente da câmera).
 5. **O corte.** A função `criarEfeitos` da seção 7 é independente e pode ser copiada para o
    `native-source-worklet.js`, aplicada só ao tipo `voz`, na saída da fila. Para gravação, o atraso (`atrasoSeg`) fica
-   em 0 e só o corte interessa; os 10 ms de antecipação do corte também entram na conta do item 4.
+   em 0 e só o corte interessa; os 60 ms de antecipação do corte também entram na conta do item 4.
 6. **Os avisos.** As linhas `captura comum|voz`, `modo isolamento|amplo|padrao`, `preferido ...` e
    `comum-recebe-modo ...` descrevem o caminho antigo. No caminho novo basta uma: o som está limpo pelo aplicativo
    ou está direto (Mac sem a unidade).

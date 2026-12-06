@@ -4,7 +4,7 @@
 //   (nativo/captura.swift) ja atrasa o som 112 ms, quase o mesmo; este atraso e o ajuste fino por cima, para a boca
 //   acompanhar a voz.
 // - O corte: a limpeza do microfone deixa passar restos de som fraco colado no microfone (mastigar, pegar no braco
-//   dele). Abaixo do nivel escolhido, o som e zerado; quando a fala comeca ele abre um instante antes, para nao comer o
+//   dele). Abaixo do nivel escolhido, o som e zerado; quando a fala comeca ele abre 60 ms antes, para nao comer o
 //   comeco da palavra.
 // A funcao criarEfeitos roda dentro do AudioWorklet da sala: o aplicativo manda o texto dela para a pagina (main.js,
 // "fonte:efeitos"), e por isso ela nao usa nada de fora dela mesma. Os testes chamam a mesma funcao.
@@ -17,12 +17,17 @@ const ATRASO_MAX_MS = 300;
 const ATRASO_PADRAO_MS = 0;
 // De fabrica, o corte forte: foi o que zerou o resto do mastigar e do braco do microfone depois da limpeza (04/12/2026).
 const CORTE_PADRAO = "forte";
+// Quanto o corte olha a frente do que esta saindo. Eram 10 ms: falando baixo, o comeco das palavras (o "s", o "f", o
+// "p" antes da vogal) fica abaixo do nivel por mais tempo que isso, e o produtor ouviu o comeco de frases e de palavras
+// sumir (06/12/2026). 60 ms guardam esse comeco; a voz sai 50 ms mais tarde que antes, ainda dentro do que nao se nota
+// contra a imagem (com a camera flutuante, a imagem chega uns 120 ms depois e a voz, 112 + 60).
+const ANTECIPA_MS = 60;
 
 function criarEfeitos(sampleRate) {
   const SIZE = 32768; // 0,68 s a 48 kHz: cabe o maior atraso com folga
   const MASK = SIZE - 1;
   const ring = new Float32Array(SIZE);
-  const ANTECIPA = Math.round(sampleRate * 0.01); // o corte olha 10 ms a frente do que esta saindo
+  const ANTECIPA = Math.round(sampleRate * 0.06); // o corte olha 60 ms a frente do que esta saindo (ANTECIPA_MS)
   const SEGURA = Math.round(sampleRate * 0.25); // aberto por 250 ms depois do ultimo som acima do nivel
   const SOBE = 1 / (sampleRate * 0.005);
   const DESCE = 1 / (sampleRate * 0.08);
@@ -71,4 +76,4 @@ function criarEfeitos(sampleRate) {
   };
 }
 
-module.exports = { ATRASO_MAX_MS, ATRASO_PADRAO_MS, CORTE_PADRAO, CORTES, criarEfeitos };
+module.exports = { ANTECIPA_MS, ATRASO_MAX_MS, ATRASO_PADRAO_MS, CORTE_PADRAO, CORTES, criarEfeitos };
