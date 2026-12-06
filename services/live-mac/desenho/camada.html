@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!-- A camada do desenho na tela do Live Bunker707: transparente, por cima da tela compartilhada, e quem assiste ve o
+     risco junto com a tela. Trazida do Clacut (renderer/drawing-layer.html, commit 3283423); mudaram o titulo, o
+     endereco das contas e a regra de so carregar o que e do aplicativo. -->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Bunker707 — Desenho</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src data: blob:; media-src mediastream: blob:">
+  <style>
+    /* Camada de desenho: cobre a tela gravada, transparente, e mostra só o
+       traço feito na prancheta. Não recebe cliques (definido na janela). */
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    /* Dois canvas, um sobre o outro: os traços prontos e, por cima, o traço
+       que ainda está sendo feito quando ele muda inteiro (forma, tracejado,
+       marca-texto). Aparecem e somem juntos. */
+    #ink-stack {
+      position: fixed;
+      inset: 0;
+      opacity: 0;
+    }
+
+    #ink-stack canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <div id="ink-stack" aria-hidden="true">
+    <canvas id="ink"></canvas>
+    <canvas id="ink-live"></canvas>
+  </div>
+
+  <script src="scene-drawing.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const stack = document.getElementById('ink-stack');
+      const surface = window.SceneDrawing.createDrawingSurface(
+        document.getElementById('ink'),
+        document.getElementById('ink-live')
+      );
+
+      // Numa tela comum o canvas tem o dobro da resolução: a borda do traço sai mais lisa na gravação.
+      const fit = () => surface.resize(
+        window.innerWidth,
+        window.innerHeight,
+        window.SceneDrawing.getCanvasDensity(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1)
+      );
+      fit();
+      window.addEventListener('resize', fit);
+
+      if (!window.electronAPI) return;
+
+      window.electronAPI.onDrawingEvent((event) => surface.apply(event));
+
+      // O desenho entra e sai suavemente nas trocas de cena.
+      window.electronAPI.onDrawingVisible(({ visible, duration }) => {
+        stack.style.transition = duration > 0 ? `opacity ${duration}ms ease-in-out` : 'none';
+        stack.style.opacity = visible ? '1' : '0';
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<!-- A camera flutuante do Live Bunker707. Trazida do Clacut (renderer/webcam-bubble.html, commit 3283423) e adaptada:
+     sem os efeitos de camera (o motor nao veio), sem a fonte propria, com a borda vermelha da Bunker707 e com a camera
+     escolhida pelo nome (o da sala), porque o identificador da camera muda de uma pagina para outra. -->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Bunker707 — Câmera flutuante</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src data: blob:; media-src mediastream: blob:">
+  <style>
+    :root {
+      --accent-color: #a48bff;
+      --accent-glow: rgba(164, 139, 255, 0.4);
+      --bg-dark: rgba(18, 18, 20, 0.88);
+      --border-color: rgba(255, 255, 255, 0.12);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-app-region: drag; /* Permite arrastar o corpo inteiro com o mouse */
+    }
+
+    /* Container Principal */
+    .bubble-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    /* A bolha da câmera em si */
+    .bubble-content {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      /* Arredondamento dinâmico definido via inline style */
+    }
+
+    /* Cores da Borda */
+    /* O nome da classe e "borda-", e nao o do Clacut: o Tailwind do site le esta pasta e faria uma regra no CSS do site
+       com o nome dele (tests/tailwind-regras-de-exemplo.guard.test.mjs). */
+    .borda-purple {
+      border: 3px solid #a48bff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .borda-red {
+      border: 3px solid #e5484d;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .borda-blue {
+      border: 3px solid #5aa9ff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .borda-green {
+      border: 3px solid #5fd68f;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .borda-white {
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .borda-none {
+      border: none !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Elemento de Vídeo */
+    #webcam-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #webcam-video {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Película da cena: desfoca a imagem inteira da câmera e a escurece, para
+       realçar o que for escrito por cima. Os valores vêm da cena em uso. */
+    .scene-veil {
+      position: absolute;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    /* Faixa de redimensionar, em cima da borda visível da câmera: pedaços
+       invisíveis que acompanham o formato dela (reta nos lados, em quadrados
+       pequenos nos cantos arredondados), montados por script. O resto da
+       janela continua arrastando a câmera. */
+    .resize-ring {
+      position: absolute;
+      inset: 0;
+      z-index: 1000;
+      pointer-events: none;
+    }
+
+    .resize-ring > div {
+      position: absolute;
+      pointer-events: auto;
+      -webkit-app-region: no-drag; /* recebe o mouse em vez de arrastar a janela */
+    }
+
+    /* Aviso quando a câmera não está entregando imagem (em vez de um quadro preto) */
+    .bubble-status {
+      position: absolute;
+      inset: 0;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px;
+      box-sizing: border-box;
+      background: #121214;
+      color: rgba(255, 255, 255, 0.92);
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    .bubble-status.hidden {
+      display: none;
+    }
+
+    .bubble-status svg {
+      flex: none;
+      opacity: 0.85;
+    }
+
+    .bubble-status strong {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .bubble-status small {
+      max-width: 260px;
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.62);
+    }
+
+    /* Tamanho grande em tela cheia: sem margem, sem borda, sem arrastar */
+    body.is-fullscreen {
+      -webkit-app-region: no-drag;
+    }
+
+    body.is-fullscreen:not(.is-transitioning) .bubble-wrapper {
+      padding: 0;
+    }
+
+    body.is-fullscreen:not(.is-transitioning) .bubble-content {
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+
+    body.is-fullscreen .resize-ring {
+      display: none;
+    }
+
+    /* Troca de tamanho em andamento: a janela cobre a área de partida e a de
+       chegada, e a câmera é posicionada dentro dela quadro a quadro (posição,
+       tamanho, margem, borda e cantos vêm de estilos inline). */
+    body.is-transitioning {
+      -webkit-app-region: no-drag;
+    }
+
+    body.is-transitioning .bubble-wrapper {
+      position: fixed;
+    }
+
+    body.is-transitioning .resize-ring {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="bubble-wrapper">
+    <div class="bubble-content" id="bubble-content">
+      <!-- Canvas processado e fonte bruta da webcam (oculta) -->
+      <canvas id="webcam-canvas"></canvas>
+      <video id="webcam-video" autoplay muted></video>
+
+      <!-- Desfoque e escurecimento da cena, por cima da imagem -->
+      <div class="scene-veil" id="scene-veil" aria-hidden="true"></div>
+
+      <!-- Aviso de câmera sem imagem -->
+      <div class="bubble-status hidden" id="bubble-status" role="status" aria-live="polite">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3m3-3h6l2 3h4a2 2 0 0 1 2 2v9.34m-7.72-2.06a4 4 0 1 1-5.56-5.56"/></svg>
+        <strong id="bubble-status-title">Sem imagem</strong>
+        <small id="bubble-status-detail"></small>
+      </div>
+    </div>
+
+    <!-- Faixa de redimensionar, em cima da borda visível -->
+    <div class="resize-ring" id="resize-ring" aria-hidden="true"></div>
+  </div>
+
+  <script src="webcam-resolutions.js"></script>
+  <script src="bubble-transition.js"></script>
+  <script src="bubble-resize.js"></script>
+  <script src="recording-scenes.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const video = document.getElementById('webcam-video');
+      const webcamCanvas = document.getElementById('webcam-canvas');
+      const bubbleContent = document.getElementById('bubble-content');
+      const bubbleWrapper = bubbleContent.parentElement;
+      const bubbleTransitionApi = window.BubbleTransition;
+      const resizeRing = document.getElementById('resize-ring');
+      // Redimensionar pela borda (o código fica mais abaixo; o estado é
+      // declarado aqui porque os cantos já são calculados na abertura).
+      let edgeResize = null;       // arrasto em andamento: { pointerId }
+      let ringFrame = null;        // faixa a refazer no próximo quadro
+      let resizeMoveFrame = null;  // movimento a enviar no próximo quadro
+      const statusEl = document.getElementById('bubble-status');
+      const statusTitle = document.getElementById('bubble-status-title');
+      const statusDetail = document.getElementById('bubble-status-detail');
+      const webcamResolutionApi = window.WebcamResolutions;
+
+      // Recuperar parâmetros da URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const deviceId = urlParams.get('deviceId');
+      // O nome da camera escolhida na sala; o identificador dela e outro nesta pagina.
+      let currentLabel = urlParams.get('label') || '';
+      const borderRadius = urlParams.get('borderRadius') || '50%';
+      const border = urlParams.get('border') || 'red';
+      const flipParam = urlParams.get('flip');
+      const resolution = webcamResolutionApi.normalizeWebcamResolution(urlParams.get('resolution'));
+      const initialWidth = parseInt(urlParams.get('width')) || 200;
+      const initialHeight = parseInt(urlParams.get('height')) || 200;
+      const effectsRuntimeBaseUrl = urlParams.get('effectsRuntimeBaseUrl') || '';
+      const effectsModelUrl = urlParams.get('effectsModelUrl') || '';
+      const parseBoolean = (value, fallback = false) => {
+        if (value === 'true' || value === true) return true;
+        if (value === 'false' || value === false) return false;
+        return fallback;
+      };
+      const parseBoundedNumber = (value, fallback, min, max) => {
+        const parsed = parseInt(value, 10);
+        return Number.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : fallback;
+      };
+
+      // Estado dinâmico para permitir updates em tempo real
+      let currentDeviceId = deviceId;
+      let currentBorderRadius = borderRadius;
+      // O tamanho grande personalizado tem o próprio arredondamento.
+      let currentLargeRadius = urlParams.get('largeRadius') || borderRadius;
+      let isCustomLarge = false;
+      const activeRadius = (customLarge = isCustomLarge) => (customLarge ? currentLargeRadius : currentBorderRadius);
+      let currentBorder = border;
+      let currentResolution = resolution;
+      let currentAspectRatio = initialWidth / initialHeight;
+      let isFlipped = flipParam !== 'false'; // Padrão: espelhado
+      let zoomLevel = 1.0;
+      // Tamanho atual da câmera: 'small' (normal) ou 'large' (alternado com Espaço)
+      let sizeMode = 'small';
+      let isFullscreenSize = false;
+      // Troca animada de tamanho em andamento (null quando parada)
+      let activeTransition = null;
+      let cameraEffects = null;
+      let effectsPipelineActive = false;
+      let currentEffects = {
+        backgroundBlur: parseBoolean(urlParams.get('backgroundBlur')),
+        backgroundBlurAmount: parseBoundedNumber(urlParams.get('backgroundBlurAmount'), 12, 2, 28),
+        imageEnhancement: parseBoolean(urlParams.get('imageEnhancement')),
+        imageEnhancementStrength: parseBoundedNumber(urlParams.get('imageEnhancementStrength'), 60, 0, 100)
+      };
+
+      // Função para calcular o border-radius perfeito em pixels
+      function updateBorderRadius() {
+        // Durante a troca de tamanho os cantos são animados quadro a quadro.
+        if (activeTransition) return;
+
+        if (isFullscreenSize) {
+          bubbleContent.style.borderRadius = '0px';
+          return;
+        }
+
+        const radius = activeRadius();
+        const radiusPercent = parseFloat(radius);
+        if (isNaN(radiusPercent)) {
+          bubbleContent.style.borderRadius = radius;
+          return;
+        }
+
+        if (radius.includes('%')) {
+          // Converte percentual em pixels relativo ao menor lado real de
+          // bubbleContent (com a borda, que é a caixa que o raio arredonda)
+          const w = bubbleContent.offsetWidth || window.innerWidth;
+          const h = bubbleContent.offsetHeight || window.innerHeight;
+          const radiusPx = (radiusPercent / 100) * Math.min(w, h);
+          bubbleContent.style.borderRadius = `${radiusPx}px`;
+        } else {
+          bubbleContent.style.borderRadius = radius;
+        }
+        // Os cantos mudaram: a faixa de redimensionar acompanha.
+        scheduleResizeRing();
+      }
+
+      // Aplicar Configurações Estéticas Iniciais
+      updateBorderRadius();
+      bubbleContent.classList.add(`borda-${currentBorder}`);
+
+      // Recalcular arredondamento dinamicamente ao redimensionar a janela
+      window.addEventListener('resize', updateBorderRadius);
+
+      // Função para aplicar novas configurações em tempo real
+      function applyConfig(config) {
+        if (config.largeRadius) currentLargeRadius = config.largeRadius;
+        if (config.borderRadius) {
+          currentBorderRadius = config.borderRadius;
+          updateBorderRadius();
+        }
+
+        if (config.border) {
+          currentBorder = config.border;
+          bubbleContent.className = 'bubble-content';
+          bubbleContent.classList.add(`borda-${currentBorder}`);
+        }
+
+        if (config.flip !== undefined) {
+          isFlipped = (config.flip === true || config.flip === 'true');
+          applyVideoTransform();
+        }
+
+        if (config.width && config.height) {
+          const w = parseInt(config.width);
+          const h = parseInt(config.height);
+          if (w && h) {
+            currentAspectRatio = w / h;
+          }
+        }
+
+        updateEffectsConfig(config);
+
+        let labelChanged = false;
+        if (typeof config.label === 'string' && config.label !== currentLabel) {
+          currentLabel = config.label;
+          resolvedLabel = null;
+          labelChanged = true;
+        }
+        // Com a camera escolhida pelo nome, o identificador ja achado continua valendo.
+        const newDevice = labelChanged ? '' : currentLabel ? currentDeviceId : config.deviceId;
+        const newRes = webcamResolutionApi.normalizeWebcamResolution(config.resolution);
+        const isCameraPlaying = video.srcObject && video.srcObject.getVideoTracks().some(t => t.readyState === 'live');
+        if (newDevice !== currentDeviceId || newRes !== currentResolution || !isCameraPlaying) {
+          currentDeviceId = newDevice;
+          currentResolution = newRes;
+          startCamera();
+        }
+      }
+
+      function updateEffectsConfig(config) {
+        if (config.backgroundBlur !== undefined) {
+          currentEffects.backgroundBlur = parseBoolean(config.backgroundBlur);
+        }
+        if (config.backgroundBlurAmount !== undefined) {
+          currentEffects.backgroundBlurAmount = parseBoundedNumber(config.backgroundBlurAmount, currentEffects.backgroundBlurAmount, 2, 28);
+        }
+        if (config.imageEnhancement !== undefined) {
+          currentEffects.imageEnhancement = parseBoolean(config.imageEnhancement);
+        }
+        if (config.imageEnhancementStrength !== undefined) {
+          currentEffects.imageEnhancementStrength = parseBoundedNumber(config.imageEnhancementStrength, currentEffects.imageEnhancementStrength, 0, 100);
+        }
+        if (cameraEffects) {
+          cameraEffects.setConfig(currentEffects);
+        }
+        if (video.srcObject) {
+          startEffectsPipeline();
+        }
+      }
+
+      // ─── AVISO DE CÂMERA SEM IMAGEM ─────────────────────────────
+      // Sem permissão de câmera o macOS não dá erro: entrega a câmera "ligada"
+      // com quadros pretos. Sem este aviso o usuário só vê uma tela preta.
+      const NO_SIGNAL_GRACE_MS = 2500;
+      let signalWatchTimer = null;
+
+      function setStatus(title, detail = '') {
+        if (!title) {
+          statusEl.classList.add('hidden');
+          return;
+        }
+        statusTitle.textContent = title;
+        statusDetail.textContent = detail;
+        statusEl.title = detail || title;
+        statusEl.classList.remove('hidden');
+      }
+
+      function hasLiveImage() {
+        const track = video.srcObject ? video.srcObject.getVideoTracks()[0] : null;
+        return Boolean(track && track.readyState === 'live' && !track.muted && video.videoWidth > 0);
+      }
+
+      // Acompanha a câmera enquanto estiver aberta: avisa se a imagem não chega
+      // (ou para de chegar) e some sozinho quando ela volta.
+      function watchSignal(stream) {
+        clearInterval(signalWatchTimer);
+        const startedAt = Date.now();
+        signalWatchTimer = setInterval(() => {
+          if (video.srcObject !== stream) {
+            clearInterval(signalWatchTimer);
+            return;
+          }
+          if (hasLiveImage()) {
+            setStatus(null);
+          } else if (Date.now() - startedAt > NO_SIGNAL_GRACE_MS) {
+            setStatus('Sem imagem', 'Libere a câmera para o Live Bunker707 em Ajustes do Sistema › Privacidade e Segurança, ou feche outro programa que esteja usando a câmera.');
+          }
+        }, 500);
+      }
+
+      // A camera da sala, achada pelo nome. Sem uma abertura de camera o navegador nao conta os nomes: uma abertura
+      // rapida libera, e a faixa e fechada na hora.
+      let resolvedLabel = null;
+      async function deviceIdFromLabel(label) {
+        const cameras = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        let list = await cameras();
+        if (!list.some((d) => d.label)) {
+          try { (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks().forEach((t) => t.stop()); } catch (e) { /* fica a padrao */ }
+          list = await cameras();
+        }
+        const clean = (name) => String(name || '').replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '').trim().toLowerCase();
+        const found = list.find((d) => d.label === label) || list.find((d) => clean(d.label) === clean(label));
+        return found ? found.deviceId : '';
+      }
+
+      // Inicializa a câmera com base na resolução desejada com fallback robusto
+      async function startCamera() {
+        if (currentLabel && resolvedLabel !== currentLabel) {
+          const found = await deviceIdFromLabel(currentLabel).catch(() => '');
+          resolvedLabel = currentLabel;
+          if (found) currentDeviceId = found;
+          else if (!currentDeviceId || currentDeviceId === 'none') currentDeviceId = 'default';
+        }
+        if (!currentDeviceId || currentDeviceId === 'none') {
+          console.warn('[WebcamBubble] Nenhum deviceId válido fornecido.');
+          return;
+        }
+
+        clearInterval(signalWatchTimer);
+        setStatus(null);
+
+        const requestedProfile = webcamResolutionApi.getWebcamResolutionProfile(currentResolution);
+        const exactResolutionConstraints = webcamResolutionApi.getWebcamVideoConstraints(currentResolution, true);
+        const idealResolutionConstraints = webcamResolutionApi.getWebcamVideoConstraints(currentResolution);
+
+        const constraintsToTry = [
+          // 1. Prioriza a resolução exata para garantir 2K/4K em hardware compatível.
+          {
+            audio: false,
+            video: {
+              deviceId: { exact: currentDeviceId },
+              ...exactResolutionConstraints
+            }
+          },
+          // 2. Se o modo exato não existir, negocia a melhor resolução disponível.
+          {
+            audio: false,
+            video: {
+              deviceId: { exact: currentDeviceId },
+              ...idealResolutionConstraints
+            }
+          },
+          // 3. Tenta o alias do dispositivo com a mesma preferência de qualidade.
+          {
+            audio: false,
+            video: {
+              deviceId: currentDeviceId,
+              ...idealResolutionConstraints
+            }
+          },
+          // 4. Último fallback: qualquer câmera e resolução aceita pelo sistema.
+          {
+            audio: false,
+            video: true
+          }
+        ];
+
+        // Se já tem stream rodando, encerra antes de tentar outro para liberar o hardware
+        if (video.srcObject) {
+          if (cameraEffects) cameraEffects.stop();
+          try {
+            video.srcObject.getTracks().forEach(t => t.stop());
+          } catch (e) {
+            console.warn('[WebcamBubble] Erro ao parar tracks existentes:', e);
+          }
+          video.srcObject = null;
+        }
+
+        // Tenta capturar com retries e backoff para contornar lentidão de liberação de hardware do macOS
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          for (const constraints of constraintsToTry) {
+            try {
+              console.log(`[WebcamBubble] Tentativa ${attempt} - Capturando câmera com constraints:`, constraints);
+              const stream = await navigator.mediaDevices.getUserMedia(constraints);
+              const [videoTrack] = stream.getVideoTracks();
+              const settings = videoTrack ? videoTrack.getSettings() : {};
+              const actualWidth = settings.width || 0;
+              const actualHeight = settings.height || 0;
+              const reachedRequestedResolution = actualWidth >= requestedProfile.width
+                && actualHeight >= requestedProfile.height;
+
+              video.srcObject = stream;
+              watchSignal(stream);
+              // Sem quadros chegando, play() nunca termina: não espera para sempre.
+              await Promise.race([
+                video.play().catch(() => {}),
+                new Promise(resolve => setTimeout(resolve, 3000))
+              ]);
+              startEffectsPipeline();
+
+              const negotiationMessage = `${actualWidth || '?'}x${actualHeight || '?'}`;
+              if (reachedRequestedResolution) {
+                console.log(`[WebcamBubble] Captura ${currentResolution.toUpperCase()} ativa em ${negotiationMessage}.`);
+              } else {
+                console.warn(`[WebcamBubble] ${currentResolution.toUpperCase()} solicitado; câmera negociou ${negotiationMessage}.`);
+              }
+              return;
+            } catch (err) {
+              console.warn(`[WebcamBubble] Falha na tentativa ${attempt} constraints:`, constraints, err.message);
+            }
+          }
+          if (attempt < 4) {
+            console.log('[WebcamBubble] Aguardando liberação do hardware de câmera pelo macOS...');
+            await new Promise(resolve => setTimeout(resolve, 350));
+          }
+        }
+
+        console.error('[WebcamBubble] Todas as tentativas de capturar a câmera falharam.');
+        setStatus('Câmera indisponível', 'Não foi possível abrir a câmera. Confira se ela está conectada e liberada em Ajustes do Sistema › Privacidade e Segurança.');
+      }
+
+      function startEffectsPipeline() {
+        // Cada efeito entra no pipeline por conta própria; nenhum deles depende
+        // do outro estar ativo para renderizar a câmera processada.
+        const shouldRunBackgroundBlur = currentEffects.backgroundBlur === true;
+        const shouldRunImageEnhancement = currentEffects.imageEnhancement === true;
+        const shouldApplyEffects = shouldRunBackgroundBlur || shouldRunImageEnhancement;
+        if (!shouldApplyEffects || !window.CameraEffectsEngine) {
+          if (shouldApplyEffects && !window.CameraEffectsEngine) {
+            console.warn('[WebcamBubble] Pipeline de efeitos indisponível; exibindo câmera bruta.');
+          }
+          effectsPipelineActive = false;
+          if (cameraEffects) cameraEffects.stop();
+          webcamCanvas.style.display = 'none';
+          video.style.display = 'block';
+          video.style.position = 'static';
+          video.style.width = '100%';
+          video.style.height = '100%';
+          video.style.opacity = '1';
+          video.style.pointerEvents = 'auto';
+          video.style.objectFit = 'cover';
+          applyVideoTransform();
+          return;
+        }
+
+        effectsPipelineActive = true;
+        webcamCanvas.style.display = 'block';
+        video.style.display = 'block';
+        video.style.position = 'absolute';
+        video.style.width = '1px';
+        video.style.height = '1px';
+        video.style.opacity = '0';
+        video.style.pointerEvents = 'none';
+        if (!cameraEffects) {
+          cameraEffects = new window.CameraEffectsEngine({
+            video,
+            canvas: webcamCanvas,
+            initialConfig: currentEffects,
+            runtimeBaseUrl: effectsRuntimeBaseUrl,
+            modelUrl: effectsModelUrl
+          });
+        } else {
+          cameraEffects.setConfig(currentEffects);
+        }
+        cameraEffects.setFlip(isFlipped);
+        cameraEffects.setZoom(zoomLevel);
+        cameraEffects.setTransitionMode(Boolean(activeTransition));
+        cameraEffects.start();
+      }
+
+      // Aplica transformações (zoom, espelhar)
+      function applyVideoTransform() {
+        if (effectsPipelineActive && cameraEffects) {
+          cameraEffects.setFlip(isFlipped);
+          cameraEffects.setZoom(zoomLevel);
+        } else {
+          video.style.transform = isFlipped ? `scale(${zoomLevel}) scaleX(-1)` : `scale(${zoomLevel})`;
+        }
+      }
+
+      // Alternar espelhamento
+      function toggleFlip() {
+        isFlipped = !isFlipped;
+        applyVideoTransform();
+      }
+
+      // Duplo clique na bolha também espelha
+      video.ondblclick = (e) => {
+        e.stopPropagation();
+        toggleFlip();
+      };
+
+      // Zoom via Rolagem do Mouse (Mousewheel)
+      window.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const direction = e.deltaY < 0 ? 0.05 : -0.05;
+        zoomLevel = Math.max(1.0, Math.min(3.0, zoomLevel + direction));
+        applyVideoTransform();
+      }, { passive: false });
+
+      // ─── REDIMENSIONAR PELA BORDA ───────────────────────────────
+      // A faixa fica em cima da borda visível e acompanha o formato da câmera
+      // (ver shared/bubble-resize.js). Arrastar um pedaço dela muda o tamanho;
+      // quem faz a conta é o processo principal, pela posição do cursor na tela.
+      function sendEdgeResize(payload) {
+        if (window.electronAPI && window.electronAPI.bubbleEdgeResize) {
+          window.electronAPI.bubbleEdgeResize(payload);
+        }
+      }
+
+      function buildResizeRing() {
+        ringFrame = null;
+        // Durante o arrasto o pedaço que segura o mouse não pode ser trocado.
+        if (edgeResize) return;
+        const zones = window.BubbleResize.getResizeZones({
+          width: window.innerWidth,
+          height: window.innerHeight,
+          padding: bubbleContent.offsetLeft,
+          radius: parseFloat(getComputedStyle(bubbleContent).borderTopLeftRadius) || 0
+        });
+        resizeRing.textContent = '';
+        for (const zone of zones) {
+          const piece = document.createElement('div');
+          piece.dataset.edgeX = String(zone.edge.x);
+          piece.dataset.edgeY = String(zone.edge.y);
+          piece.style.left = `${zone.x}px`;
+          piece.style.top = `${zone.y}px`;
+          piece.style.width = `${zone.width}px`;
+          piece.style.height = `${zone.height}px`;
+          piece.style.cursor = window.BubbleResize.getResizeCursor(zone.edge);
+          resizeRing.appendChild(piece);
+        }
+      }
+
+      /** Refaz a faixa no próximo quadro (tamanho, formato ou margem mudaram). */
+      function scheduleResizeRing() {
+        if (ringFrame === null) ringFrame = requestAnimationFrame(buildResizeRing);
+      }
+
+      function endEdgeResize(event) {
+        if (!edgeResize || (event && event.pointerId !== undefined && event.pointerId !== edgeResize.pointerId)) return;
+        edgeResize = null;
+        if (resizeMoveFrame !== null) cancelAnimationFrame(resizeMoveFrame);
+        resizeMoveFrame = null;
+        sendEdgeResize({ phase: 'end' });
+        scheduleResizeRing();
+      }
+
+      resizeRing.addEventListener('pointerdown', (event) => {
+        const piece = event.target.closest('[data-edge-x]');
+        if (!piece || event.button !== 0 || edgeResize) return;
+        event.preventDefault();
+        event.stopPropagation();
+        edgeResize = { pointerId: event.pointerId };
+        piece.setPointerCapture(event.pointerId);
+        sendEdgeResize({
+          phase: 'start',
+          edge: { x: Number(piece.dataset.edgeX), y: Number(piece.dataset.edgeY) }
+        });
+      });
+
+      resizeRing.addEventListener('pointermove', (event) => {
+        if (!edgeResize || event.pointerId !== edgeResize.pointerId) return;
+        // Botão solto sem o aviso ter chegado aqui: o arrasto acabou.
+        if (!(event.buttons & 1)) {
+          endEdgeResize();
+          return;
+        }
+        if (resizeMoveFrame !== null) return;
+        // Um pedido por quadro basta: o cursor é lido na hora em que ele chega.
+        resizeMoveFrame = requestAnimationFrame(() => {
+          resizeMoveFrame = null;
+          if (edgeResize) sendEdgeResize({ phase: 'move' });
+        });
+      });
+
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        resizeRing.addEventListener(type, endEdgeResize);
+      }
+      // Soltar o botão em qualquer lugar da janela também encerra.
+      window.addEventListener('pointerup', endEdgeResize, true);
+      window.addEventListener('blur', () => endEdgeResize());
+
+      // A faixa acompanha a câmera: tamanho da janela, margem e cantos.
+      new ResizeObserver(scheduleResizeRing).observe(bubbleContent);
+      scheduleResizeRing();
+
+      // Troca entre o tamanho normal e o grande (barra de espaço)
+      function toggleSize() {
+        if (window.electronAPI && window.electronAPI.toggleWebcamBubbleSize) {
+          window.electronAPI.toggleWebcamBubbleSize();
+        }
+      }
+
+      if (window.electronAPI && window.electronAPI.onWebcamSizeMode) {
+        window.electronAPI.onWebcamSizeMode(({ mode, fullscreen, customLarge }) => {
+          sizeMode = mode === 'large' ? 'large' : 'small';
+          isFullscreenSize = Boolean(fullscreen);
+          isCustomLarge = Boolean(customLarge);
+          document.body.classList.toggle('is-fullscreen', isFullscreenSize);
+          document.body.classList.toggle('is-large', sizeMode === 'large');
+          updateBorderRadius();
+        });
+      }
+
+      // ─── TROCA ANIMADA DE TAMANHO (normal ↔ grande) ─────────────
+      // O sistema não redesenha a câmera enquanto anima o tamanho de uma
+      // janela, o que deixava a imagem congelada até o tamanho final. Aqui a
+      // janela muda de tamanho de uma vez só (para a área que contém a partida
+      // e a chegada) e a câmera é animada dentro dela, a cada quadro da tela.
+      const WINDOW_RESIZE_WAIT_MS = 350;
+
+      function getLookFor(fullscreen, width, height, customLarge) {
+        const radius = activeRadius(Boolean(customLarge));
+        const look = bubbleTransitionApi.getBubbleLook({
+          fullscreen,
+          width,
+          height,
+          radiusPercent: parseFloat(radius),
+          hasBorder: currentBorder !== 'none'
+        });
+        // Arredondamento informado em pixels (não percentual)
+        if (!fullscreen && !String(radius).includes('%')) {
+          const radiusPx = parseFloat(radius);
+          if (Number.isFinite(radiusPx)) look.radius = radiusPx;
+        }
+        return look;
+      }
+
+      function applyTransitionFrame({ rect, look }) {
+        bubbleWrapper.style.left = `${rect.x}px`;
+        bubbleWrapper.style.top = `${rect.y}px`;
+        bubbleWrapper.style.width = `${rect.width}px`;
+        bubbleWrapper.style.height = `${rect.height}px`;
+        bubbleWrapper.style.padding = `${look.padding}px`;
+        // O desfoque da cena acompanha o tamanho da câmera a cada quadro.
+        renderSceneLook(Math.min(rect.width, rect.height) - 2 * look.padding);
+        bubbleContent.style.borderWidth = `${look.borderWidth}px`;
+        bubbleContent.style.borderRadius = `${look.radius}px`;
+        const shadowAlpha = (currentBorder === 'white' ? 0.25 : 0.35) * look.shadow;
+        bubbleContent.style.boxShadow = shadowAlpha > 0.001
+          ? `0 4px 12px rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`
+          : 'none';
+      }
+
+      function clearTransitionStyles() {
+        ['left', 'top', 'width', 'height', 'padding'].forEach((property) => {
+          bubbleWrapper.style[property] = '';
+        });
+        bubbleContent.style.borderWidth = '';
+        bubbleContent.style.boxShadow = '';
+        bubbleContent.style.borderRadius = '';
+      }
+
+      /**
+       * Chama o callback no mesmo quadro em que a janela assume o tamanho
+       * esperado, para a troca de coordenadas não aparecer na tela.
+       */
+      function waitForWindowSize(state, size, callback) {
+        const matches = () => Math.abs(window.innerWidth - size.width) <= 2
+          && Math.abs(window.innerHeight - size.height) <= 2;
+        if (matches()) {
+          callback();
+          return;
+        }
+
+        let timer = null;
+        const stop = () => {
+          window.removeEventListener('resize', onResize);
+          clearTimeout(timer);
+          state.stopWaiting = null;
+        };
+        const onResize = () => {
+          if (!matches()) return;
+          stop();
+          callback();
+        };
+        timer = setTimeout(() => {
+          stop();
+          callback();
+        }, WINDOW_RESIZE_WAIT_MS);
+        window.addEventListener('resize', onResize);
+        state.stopWaiting = stop;
+      }
+
+      function stopTransitionWork(state) {
+        if (state.stopWaiting) state.stopWaiting();
+        if (state.frameId !== null) cancelAnimationFrame(state.frameId);
+        state.frameId = null;
+        clearTimeout(state.safetyTimer);
+      }
+
+      function endSizeTransition(state) {
+        if (activeTransition !== state) return;
+        stopTransitionWork(state);
+        activeTransition = null;
+        document.body.classList.remove('is-transitioning');
+        clearTransitionStyles();
+        updateBorderRadius();
+        renderSceneLook();
+        if (cameraEffects) cameraEffects.setTransitionMode(false);
+      }
+
+      function completeSizeTransition(state) {
+        if (activeTransition !== state || state.completed) return;
+        state.completed = true;
+        stopTransitionWork(state);
+        applyTransitionFrame(state.toFrame);
+
+        // A janela ainda vai encolher até o tamanho final: só então a câmera
+        // volta a preencher a janela inteira.
+        if (state.finalResize) {
+          waitForWindowSize(state, state.to, () => endSizeTransition(state));
+        } else {
+          endSizeTransition(state);
+        }
+        window.electronAPI.webcamTransitionDone(state.id);
+      }
+
+      function runSizeTransition(state) {
+        if (activeTransition !== state) return;
+        // Mesma posição na tela, agora nas coordenadas da janela ampliada.
+        applyTransitionFrame(state.fromFrame);
+
+        let startTime = null;
+        const step = (now) => {
+          state.frameId = null;
+          if (activeTransition !== state) return;
+          if (startTime === null) startTime = now;
+
+          const progress = Math.min(1, (now - startTime) / state.duration);
+          if (progress >= 1) {
+            completeSizeTransition(state);
+            return;
+          }
+          applyTransitionFrame(bubbleTransitionApi.interpolateFrame(state.fromFrame, state.toFrame, progress));
+          state.frameId = requestAnimationFrame(step);
+        };
+        state.frameId = requestAnimationFrame(step);
+
+        // Garante o fim mesmo se os quadros de animação forem suspensos.
+        state.safetyTimer = setTimeout(() => completeSizeTransition(state), state.duration + 400);
+      }
+
+      function beginSizeTransition(transition) {
+        if (activeTransition) endSizeTransition(activeTransition);
+
+        const state = {
+          ...transition,
+          frameId: null,
+          safetyTimer: null,
+          stopWaiting: null,
+          completed: false,
+          fromFrame: {
+            rect: transition.from,
+            look: getLookFor(transition.fromFullscreen, transition.from.width, transition.from.height, transition.fromCustomLarge)
+          },
+          toFrame: {
+            rect: transition.to,
+            look: getLookFor(transition.toFullscreen, transition.to.width, transition.to.height, transition.toCustomLarge)
+          }
+        };
+        activeTransition = state;
+        // Ao terminar, os cantos já são os do tamanho de chegada.
+        isCustomLarge = Boolean(transition.toCustomLarge);
+
+        // Fixa a câmera onde ela está antes de a janela mudar de tamanho.
+        document.body.classList.add('is-transitioning');
+        applyTransitionFrame({
+          rect: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight },
+          look: state.fromFrame.look
+        });
+        if (cameraEffects) cameraEffects.setTransitionMode(true);
+
+        if (state.stageResize) {
+          waitForWindowSize(state, state.stage, () => runSizeTransition(state));
+        } else {
+          runSizeTransition(state);
+        }
+        window.electronAPI.webcamTransitionReady(state.id);
+      }
+
+      if (window.electronAPI && window.electronAPI.onWebcamSizeTransition) {
+        window.electronAPI.onWebcamSizeTransition(beginSizeTransition);
+        window.electronAPI.onWebcamSizeTransitionCancel(({ id }) => {
+          if (activeTransition && activeTransition.id === id) endSizeTransition(activeTransition);
+        });
+      }
+
+      // ─── APARÊNCIA DA CENA (desfoque da imagem inteira e escurecimento) ───
+      // Uma película por cima da imagem desfoca o que está atrás dela e a
+      // escurece. O raio do desfoque é proporcional ao tamanho da câmera, para
+      // a imagem ficar igual pequena ou em tela cheia e durante a troca.
+      const sceneVeil = document.getElementById('scene-veil');
+      const sceneLookApi = window.RecordingScenes;
+      let sceneLook = { blur: 0, dim: 0 }; // o que está na tela agora
+      let sceneLookTween = null;
+
+      function renderSceneLook(side) {
+        const { blur, dim } = sceneLook;
+        if (blur < 0.05 && dim < 0.05) {
+          sceneVeil.style.display = 'none';
+          sceneVeil.style.backdropFilter = 'none';
+          return;
+        }
+
+        const minSide = Number.isFinite(side)
+          ? side
+          : Math.min(bubbleContent.clientWidth, bubbleContent.clientHeight);
+        const radius = sceneLookApi.getBlurRadius(blur, minSide);
+        sceneVeil.style.display = 'block';
+        sceneVeil.style.backdropFilter = radius >= 0.05 ? `blur(${radius.toFixed(2)}px)` : 'none';
+        sceneVeil.style.backgroundColor = `rgba(0, 0, 0, ${(dim / 100).toFixed(3)})`;
+      }
+
+      function stopSceneLookTween() {
+        if (!sceneLookTween) return;
+        cancelAnimationFrame(sceneLookTween.frameId);
+        clearTimeout(sceneLookTween.timer);
+        sceneLookTween = null;
+      }
+
+      /**
+       * Leva a película ao desfoque e escurecimento pedidos, aos poucos ou de
+       * uma vez (duração zero, ou janela escondida, onde não há quadros).
+       */
+      function setSceneLook(target, duration) {
+        stopSceneLookTween();
+        const to = sceneLookApi.getSceneLook(target);
+        const ms = Math.max(0, Number(duration) || 0);
+
+        if (ms <= 0 || document.hidden) {
+          sceneLook = to;
+          renderSceneLook();
+          return;
+        }
+
+        const from = { ...sceneLook };
+        const tween = { frameId: 0, timer: null };
+        sceneLookTween = tween;
+        const finish = () => {
+          if (sceneLookTween !== tween) return;
+          stopSceneLookTween();
+          sceneLook = to;
+          if (!activeTransition) renderSceneLook();
+        };
+
+        let startTime = null;
+        const step = (now) => {
+          if (sceneLookTween !== tween) return;
+          if (startTime === null) startTime = now;
+          const progress = Math.min(1, (now - startTime) / ms);
+          if (progress >= 1) {
+            finish();
+            return;
+          }
+          // Mesma curva suave de entrada e saída das outras trocas
+          const eased = progress < 0.5 ? 2 * progress * progress : 1 - ((-2 * progress + 2) ** 2) / 2;
+          sceneLook = {
+            blur: from.blur + (to.blur - from.blur) * eased,
+            dim: from.dim + (to.dim - from.dim) * eased
+          };
+          // Durante a troca de tamanho, quem desenha é cada quadro dela.
+          if (!activeTransition) renderSceneLook();
+          tween.frameId = requestAnimationFrame(step);
+        };
+        tween.frameId = requestAnimationFrame(step);
+        // Garante o fim mesmo se os quadros de animação forem suspensos.
+        tween.timer = setTimeout(finish, ms + 300);
+      }
+
+      if (window.electronAPI && window.electronAPI.onWebcamSceneLook) {
+        window.electronAPI.onWebcamSceneLook((look) => setSceneLook(look, look && look.duration));
+      }
+
+      // O raio do desfoque depende do tamanho da câmera.
+      window.addEventListener('resize', () => {
+        if (!activeTransition) renderSceneLook();
+      });
+
+      // ─── IMAGEM PARA A PRANCHETA ────────────────────────────────
+      // Com o desenho ligado, a prancheta (na tela da mesa) mostra a câmera
+      // em miniatura para orientar onde riscar. A imagem sai daqui, pequena e
+      // poucas vezes por segundo, igual ao que a janela mostra: mesmo
+      // enquadramento, espelhamento, zoom e efeitos.
+      const previewCanvas = document.createElement('canvas');
+      const previewContext = previewCanvas.getContext('2d');
+      let previewTimer = null;
+      let previewBusy = false;
+      let previewWidth = 640;
+
+      function sendPreviewFrame() {
+        if (previewBusy || document.hidden || !hasLiveImage()) return;
+        const boxWidth = bubbleContent.clientWidth;
+        const boxHeight = bubbleContent.clientHeight;
+        if (!boxWidth || !boxHeight) return;
+
+        const width = Math.min(previewWidth, boxWidth);
+        const height = Math.max(1, Math.round((width * boxHeight) / boxWidth));
+        if (previewCanvas.width !== width || previewCanvas.height !== height) {
+          previewCanvas.width = width;
+          previewCanvas.height = height;
+        }
+
+        if (effectsPipelineActive) {
+          previewContext.drawImage(webcamCanvas, 0, 0, width, height);
+        } else {
+          // Mesmo enquadramento do vídeo na janela: preenche, espelha e aproxima.
+          const scale = Math.max(width / video.videoWidth, height / video.videoHeight) * zoomLevel;
+          const drawWidth = video.videoWidth * scale;
+          const drawHeight = video.videoHeight * scale;
+          previewContext.save();
+          previewContext.translate(width / 2, height / 2);
+          if (isFlipped) previewContext.scale(-1, 1);
+          previewContext.drawImage(video, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+          previewContext.restore();
+        }
+
+        previewBusy = true;
+        previewCanvas.toBlob((blob) => {
+          if (!blob) {
+            previewBusy = false;
+            return;
+          }
+          blob.arrayBuffer().then((buffer) => {
+            if (previewTimer !== null) window.electronAPI.webcamPreviewFrame(buffer);
+          }).finally(() => {
+            previewBusy = false;
+          });
+        }, 'image/jpeg', 0.6);
+      }
+
+      if (window.electronAPI && window.electronAPI.onWebcamPreview) {
+        window.electronAPI.onWebcamPreview(({ enabled, fps, width } = {}) => {
+          clearInterval(previewTimer);
+          previewTimer = null;
+          if (!enabled) return;
+          previewWidth = Math.max(160, Math.min(1280, Number(width) || 640));
+          const interval = 1000 / Math.max(1, Math.min(30, Number(fps) || 12));
+          previewTimer = setInterval(sendPreviewFrame, interval);
+          sendPreviewFrame();
+        });
+      }
+
+      // ─── ESMAECER (troca de cena) ───────────────────────────────
+      // A câmera some onde está ('out'), o processo principal troca o tamanho
+      // da janela (ou a esconde) e depois pede para ela reaparecer ('in').
+      // Entre as duas metades a câmera fica transparente, para a janela nunca
+      // aparecer com a imagem no tamanho antigo. Duração zero é o corte seco.
+      const FRESH_FRAME_WAIT_MS = 250;
+      let activeFade = null;
+
+      function stopFadeWork(state) {
+        if (state.stopWaiting) state.stopWaiting();
+        if (state.animation) state.animation.cancel();
+        state.animation = null;
+        clearTimeout(state.safetyTimer);
+        clearTimeout(state.frameTimer);
+      }
+
+      function endFade(state, opacity) {
+        if (activeFade !== state) return;
+        stopFadeWork(state);
+        activeFade = null;
+        bubbleWrapper.style.opacity = opacity;
+      }
+
+      /** Chama o callback uma vez, depois que a tela mostrou o estado atual. */
+      function afterNextPaint(state, callback) {
+        let called = false;
+        const run = () => {
+          if (called) return;
+          called = true;
+          clearTimeout(state.frameTimer);
+          callback();
+        };
+        requestAnimationFrame(() => requestAnimationFrame(run));
+        // Garante o avanço se os quadros de animação estiverem suspensos.
+        state.frameTimer = setTimeout(run, 120);
+      }
+
+      /** Espera a câmera entregar um quadro novo (a janela pode ter ficado escondida). */
+      function afterFreshCameraFrame(state, callback) {
+        let called = false;
+        const run = () => {
+          if (called) return;
+          called = true;
+          clearTimeout(state.frameTimer);
+          afterNextPaint(state, callback);
+        };
+        if (hasLiveImage() && typeof video.requestVideoFrameCallback === 'function') {
+          video.requestVideoFrameCallback(run);
+          state.frameTimer = setTimeout(run, FRESH_FRAME_WAIT_MS);
+        } else {
+          run();
+        }
+      }
+
+      function animateFade(state, from, to, onDone) {
+        let finished = false;
+        const finish = () => {
+          if (finished || activeFade !== state) return;
+          finished = true;
+          onDone();
+        };
+
+        bubbleWrapper.style.opacity = String(from);
+        if (state.duration <= 0) {
+          bubbleWrapper.style.opacity = String(to);
+          finish();
+          return;
+        }
+
+        state.animation = bubbleWrapper.animate(
+          [{ opacity: from }, { opacity: to }],
+          { duration: state.duration, easing: 'ease-in-out', fill: 'forwards' }
+        );
+        state.animation.finished.then(finish, () => {});
+        state.safetyTimer = setTimeout(finish, state.duration + 300);
+      }
+
+      function beginFade({ id, phase, duration, size, look }) {
+        if (activeFade) stopFadeWork(activeFade);
+
+        const state = {
+          id,
+          phase,
+          duration: Math.max(0, Number(duration) || 0),
+          animation: null,
+          safetyTimer: null,
+          frameTimer: null,
+          stopWaiting: null
+        };
+        activeFade = state;
+
+        if (phase === 'out') {
+          animateFade(state, 1, 0, () => {
+            stopFadeWork(state);
+            bubbleWrapper.style.opacity = '0';
+            // Só avisa depois de a tela mostrar a câmera transparente.
+            afterNextPaint(state, () => {
+              if (activeFade !== state) return;
+              endFade(state, '0');
+              window.electronAPI.webcamFadeDone(id, 'out');
+            });
+          });
+          return;
+        }
+
+        // 'in': espera a janela chegar ao tamanho novo e um quadro atual da câmera.
+        bubbleWrapper.style.opacity = '0';
+        // A aparência da cena de chegada entra com a câmera ainda invisível.
+        if (look) setSceneLook(look, 0);
+        const reveal = () => {
+          if (activeFade !== state) return;
+          afterFreshCameraFrame(state, () => {
+            if (activeFade !== state) return;
+            animateFade(state, 0, 1, () => {
+              endFade(state, '');
+              window.electronAPI.webcamFadeDone(id, 'in');
+            });
+          });
+        };
+        if (size && size.width && size.height) {
+          waitForWindowSize(state, size, reveal);
+        } else {
+          reveal();
+        }
+      }
+
+      if (window.electronAPI && window.electronAPI.onWebcamFade) {
+        window.electronAPI.onWebcamFade(beginFade);
+        window.electronAPI.onWebcamFadeCancel(({ id }) => {
+          if (activeFade && activeFade.id === id) endFade(activeFade, '');
+          else if (!activeFade) bubbleWrapper.style.opacity = '';
+        });
+      }
+
+      // Ouvinte de atualizações de configuração em tempo real
+      if (window.electronAPI && window.electronAPI.onUpdateConfig) {
+        window.electronAPI.onUpdateConfig((config) => {
+          applyConfig(config);
+        });
+      }
+
+      // ─── ATALHOS DE TECLADO (Estilo Mini Video Me) ──────────────
+      // Setas = Mover pixel a pixel (step 10)
+      // Shift + Setas = Micro-ajuste (step 1)
+      // Alt + Setas = Movimento rápido (step 50)
+      // Cmd+Shift+Setas = Snap inteligente para cantos ou bordas (deslizar)
+      // Tecla 1-4 = Snap para cantos diretamente
+      // Espaço = alterna entre o tamanho normal e o tamanho grande; Esc = volta ao normal
+      window.addEventListener('keydown', (e) => {
+        let step = 10;
+        if (e.shiftKey && !e.metaKey && !e.ctrlKey) {
+          step = 1;
+        } else if (e.altKey && !e.metaKey && !e.ctrlKey) {
+          step = 50;
+        }
+
+        // Snapping inteligente: Cmd+Shift+Arrows (macOS) ou Ctrl+Shift+Arrows (Windows)
+        const isModifierForSnap = (e.metaKey && e.shiftKey) || (e.ctrlKey && e.shiftKey);
+
+        // Diferente do Clacut: com ⌥, ⌃ ou ⌘ apertado, so as setas sao desta janela. O resto e atalho de outro lugar: o
+        // de uma cena (⇧⌥ numero) chegava aqui como a tecla do numero e encostava a camera no canto.
+        if (!e.key.startsWith('Arrow') && (e.altKey || e.ctrlKey || e.metaKey)) return;
+
+        switch (e.key) {
+          // Barra de espaço = alterna entre o tamanho normal e o grande
+          case ' ':
+            e.preventDefault();
+            if (!e.repeat) toggleSize();
+            break;
+          // Esc = volta ao tamanho normal
+          case 'Escape':
+            e.preventDefault();
+            if (window.electronAPI && window.electronAPI.resetWebcamBubbleSize) {
+              window.electronAPI.resetWebcamBubbleSize();
+            }
+            break;
+          case 'ArrowUp':
+            e.preventDefault();
+            if (isModifierForSnap && window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('up');
+            } else if (window.electronAPI && window.electronAPI.moveWebcamBubble) {
+              window.electronAPI.moveWebcamBubble(0, -step);
+            }
+            break;
+          case 'ArrowDown':
+            e.preventDefault();
+            if (isModifierForSnap && window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('down');
+            } else if (window.electronAPI && window.electronAPI.moveWebcamBubble) {
+              window.electronAPI.moveWebcamBubble(0, step);
+            }
+            break;
+          case 'ArrowLeft':
+            e.preventDefault();
+            if (isModifierForSnap && window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('left');
+            } else if (window.electronAPI && window.electronAPI.moveWebcamBubble) {
+              window.electronAPI.moveWebcamBubble(-step, 0);
+            }
+            break;
+          case 'ArrowRight':
+            e.preventDefault();
+            if (isModifierForSnap && window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('right');
+            } else if (window.electronAPI && window.electronAPI.moveWebcamBubble) {
+              window.electronAPI.moveWebcamBubble(step, 0);
+            }
+            break;
+          // Teclas numéricas para snap direto a cantos
+          case '1':
+            if (window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('bottom-left');
+            }
+            break;
+          case '2':
+            if (window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('bottom-right');
+            }
+            break;
+          case '3':
+            if (window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('top-left');
+            }
+            break;
+          case '4':
+            if (window.electronAPI && window.electronAPI.snapWebcamBubble) {
+              window.electronAPI.snapWebcamBubble('top-right');
+            }
+            break;
+          case '/':
+            toggleFlip();
+            break;
+          case '+':
+            zoomLevel = Math.max(1.0, Math.min(3.0, zoomLevel + 0.1));
+            applyVideoTransform();
+            break;
+          case '-':
+            zoomLevel = Math.max(1.0, Math.min(3.0, zoomLevel - 0.1));
+            applyVideoTransform();
+            break;
+          case 'r':
+          case 'R':
+            zoomLevel = 1.0;
+            applyVideoTransform();
+            break;
+        }
+      });
+
+      // Inicializar
+      startCamera();
+      applyVideoTransform();
+
+      window.addEventListener('beforeunload', () => {
+        clearInterval(signalWatchTimer);
+        if (cameraEffects) cameraEffects.dispose();
+        if (video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
+      });
+    });
+  </script>
+</body>
+</html>
