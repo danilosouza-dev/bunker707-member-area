@@ -1578,8 +1578,9 @@ test("a 667 px (celular deitado): o cabecalho do celular (titulo e 'com {apresen
   const palco = dialogo.locator("[data-lesson-player-stage]");
   await expect(palco.getByTestId("live-recording")).toBeVisible();
   await expect(palco.getByTestId("room-on-air")).toBeVisible();
-  // A partir de sm o selo traz a frase inteira; so uma versao fica visivel.
-  await expect(palco.getByText(/^Ao vivo · \d{2}:\d{2}:\d{2}$/).filter({ visible: true })).toBeVisible();
+  // Em toda largura o selo e o ponto vermelho com o tempo (docs/30 D155); a frase inteira fica no title.
+  await expect(palco.getByTestId("room-on-air")).toHaveAttribute("title", /^Ao vivo · \d{2}:\d{2}:\d{2}$/);
+  await expect(palco.getByTestId("room-on-air").locator('span[aria-hidden="true"]').last()).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
   await expect(cabecalho.getByTestId("live-recording")).toHaveCount(0);
   await expect(cabecalho.locator("[data-room-brand]")).toBeHidden();
   await expect(cabecalho.getByTestId("room-present")).toHaveCount(0);
