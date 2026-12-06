@@ -1,7 +1,7 @@
 {
   "name": "bunker707-live-mac",
   "productName": "Live Bunker707",
-  "version": "0.2.8",
+  "version": "0.2.11",
   "private": true,
   "main": "main.js",
   "description": "Console das lives da Bunker707 para quem apresenta no Mac, com o Isolamento de Voz do Mac",

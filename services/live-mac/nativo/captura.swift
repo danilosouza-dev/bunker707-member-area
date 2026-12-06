@@ -85,28 +85,81 @@ func isolationStage(format: AVAudioFormat) -> IsolationStage? {
 }
 
 var voiceMode = "direto"
+var wantedMic = ""
+var stages: [IsolationStage] = []
+var stagesRate = 0.0
+var sampleTime = 0.0
+// Quando o microfone entregou som pela ultima vez e quando a captura (re)comecou, em segundos do relogio do Mac.
+var lastAudioAt = 0.0
+var startedAt = 0.0
+var lastRestart = 0.0
+var restartPending = false
+func now() -> Double { CFAbsoluteTimeGetCurrent() }
 
-func startVoice(_ wanted: String) {
-do {
-  if let device = inputDevice(named: wanted), let unit = input.audioUnit {
-    var id = device
-    let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
-    say(status == noErr ? "microfone \(wanted)" : "microfone padrao (nao troquei: \(status))")
-  } else {
-    say("microfone padrao (sem \"\(wanted)\")")
+/** O aparelho em que a entrada esta agora, ou nulo. */
+func currentDevice(_ unit: AudioUnit) -> AudioDeviceID? {
+  var id = AudioDeviceID(0)
+  var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+  return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, &size) == noErr ? id : nil
+}
+
+/** Aponta a entrada para o microfone escolhido (so se ela estiver em outro aparelho: trocar de novo avisaria outra mudanca). */
+func pointAtMic() {
+  guard let device = inputDevice(named: wantedMic), let unit = input.audioUnit else {
+    say("microfone padrao (sem \"\(wantedMic)\")")
+    return
   }
-  let format = input.outputFormat(forBus: 0)
-  let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
-  var stages: [IsolationStage] = []
-  for _ in 0..<ISOLATION_PASSES { if let stage = isolationStage(format: mono) { stages.append(stage) } }
-  // Sem as duas passagens (um Mac antigo, ou a unidade recusou o formato), o microfone vai direto, sem limpeza.
-  if stages.count < ISOLATION_PASSES { stages = [] }
-  voiceMode = stages.isEmpty ? "direto" : "isolado"
+  if currentDevice(unit) == device { return }
+  var id = device
+  let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+  say(status == noErr ? "microfone \(wantedMic)" : "microfone padrao (nao troquei: \(status))")
+}
+
+/** Liga a captura de novo daqui a pouco (uma vez so, mesmo com varios avisos juntos; devagar se ja religou ha pouco). */
+func scheduleRestart(_ reason: String) {
+  if restartPending { return }
+  restartPending = true
+  say("religando o microfone (\(reason))")
+  let delay = now() - lastRestart < 3 ? 3.0 : 0.3
+  DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+    restartPending = false
+    lastRestart = now()
+    startVoice()
+  }
+}
+
+/* O microfone escolhido, limpo, no stdout. Religa sozinha quando o Mac muda a entrada ou a saida de som (o motor do Mac para
+   nessa hora e nao volta sozinho) e quando o microfone fica 3 s sem entregar nada. Em 06/12/2026, com o fone Bluetooth
+   (44,1 kHz) como saida e o Fifine (48 kHz) como entrada, o formato lido logo depois de trocar de aparelho ainda era o da
+   saida: o Mac recusou a escuta ("Failed to create tap, config change pending") e a live ficou sem voz, com o menu dizendo
+   "isolado". Agora o formato e o do proprio aparelho de entrada. */
+func startVoice() {
+  engine.stop()
+  input.removeTap(onBus: 0)
+  pointAtMic()
+  let hardware = input.inputFormat(forBus: 0)
+  guard hardware.sampleRate > 0, hardware.channelCount > 0,
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: hardware.sampleRate, channels: hardware.channelCount, interleaved: false),
+        let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: hardware.sampleRate, channels: 1, interleaved: false) else {
+    voiceMode = "fechado"
+    say("erro microfone sem formato")
+    scheduleRestart("sem formato")
+    return
+  }
+  if stagesRate != hardware.sampleRate {
+    for stage in stages { AudioUnitUninitialize(stage.unit); AudioComponentInstanceDispose(stage.unit) }
+    stages = []
+    for _ in 0..<ISOLATION_PASSES { if let stage = isolationStage(format: mono) { stages.append(stage) } }
+    // Sem as duas passagens (um Mac antigo, ou a unidade recusou o formato), o microfone vai direto, sem limpeza.
+    if stages.count < ISOLATION_PASSES {
+      for stage in stages { AudioUnitUninitialize(stage.unit); AudioComponentInstanceDispose(stage.unit) }
+      stages = []
+    }
+    stagesRate = hardware.sampleRate
+  }
   converter = AVAudioConverter(from: mono, to: out)
-  say("pronto \(format.sampleRate)")
-  say("modo \(voiceMode)")
-  var sampleTime = 0.0
   input.installTap(onBus: 0, bufferSize: 480, format: format) { buffer, _ in
+    lastAudioAt = now()
     guard let data = buffer.floatChannelData, buffer.frameLength > 0, let conv = converter else { return }
     let clean = AVAudioPCMBuffer(pcmFormat: conv.inputFormat, frameCapacity: buffer.frameLength)!
     clean.frameLength = buffer.frameLength
@@ -150,11 +203,35 @@ do {
     }
   }
   engine.prepare()
-  try engine.start()
-} catch {
-  say("erro \(error.localizedDescription)")
-  exit(1)
+  startedAt = now()
+  do {
+    try engine.start()
+  } catch {
+    voiceMode = "fechado"
+    say("erro \(error.localizedDescription)")
+    scheduleRestart("nao ligou")
+    return
+  }
+  voiceMode = stages.isEmpty ? "direto" : "isolado"
+  say("pronto \(hardware.sampleRate)")
+  say("modo \(voiceMode)")
 }
+
+func watchVoice() {
+  NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { _ in
+    scheduleRestart("o Mac mudou o som")
+  }
+  // A cada segundo: o microfone que parou de entregar som (ou o motor que parou) e religado.
+  Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+    if restartPending { return }
+    let t = now()
+    if !engine.isRunning {
+      if t - startedAt > 3 { scheduleRestart("parado") }
+    } else if t - startedAt > 3 && t - lastAudioAt > 3 {
+      voiceMode = "fechado"
+      scheduleRestart("sem som")
+    }
+  }
 }
 
 /* ---- o som do computador ---- */
@@ -223,7 +300,9 @@ let sound = SystemSound()
 if mode == "som" {
   Task { await sound.start() }
 } else {
-  startVoice(CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "")
+  wantedMic = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : ""
+  startVoice()
+  watchVoice()
   // A limpeza em uso (isolado ou direto), de 2 em 2 s: o aplicativo mostra no menu e avisa se ficou sem ela.
   Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in say("modo \(voiceMode)") }
 }
