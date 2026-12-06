@@ -1099,6 +1099,22 @@ test("o retrato da live: gravador com a estimativa e a diferença do arquivo, a 
     assert.equal(comQuemAbre.viewer.name, "Carla D.");
     assert.equal((await consoleQueries.getSessionConsoleData(WEBINAR, S_NO_AR, now, { id: COAPRESENTADOR, name: "  " })).viewer.name, null, "o nome em branco conta como sem nome");
     assert.deepEqual([pagina.webinar.practiceSession, pagina.webinar.waitingRoom, pagina.webinar.allowStudentCamera], [true, false, true]);
+
+    // O Copiar link do topo (docs/30 D150): o console so recebe o caminho com o link aberto ligado, o webinario
+    // publicado e nao cancelado; nos outros casos, nulo, e o botao nao aparece.
+    const linkDoConsole = async () => (await consoleQueries.getSessionConsoleData(WEBINAR, S_NO_AR, now)).webinar.openLinkPath;
+    const webinarDaBase = db.tables.webinars[0];
+    assert.equal(pagina.webinar.openLinkPath, null, "link aberto desligado: sem link no console");
+    webinarDaBase.room_settings = { ...webinarDaBase.room_settings, openLink: { email: "off", enabled: true, name: "required", phone: "off" } };
+    assert.equal(await linkDoConsole(), "/webinarios/aula-ao-vivo/entrar", "link aberto ligado: o endereco do formulario");
+    webinarDaBase.status = "draft";
+    assert.equal(await linkDoConsole(), null, "por publicar");
+    webinarDaBase.status = "published";
+    webinarDaBase.cancelled_at = agora();
+    assert.equal(await linkDoConsole(), null, "cancelado");
+    webinarDaBase.cancelled_at = null;
+    webinarDaBase.room_settings = { ...webinarDaBase.room_settings, openLink: { email: "off", enabled: false, name: "required", phone: "off" } };
+    assert.equal(await linkDoConsole(), null, "desligado de novo");
   } finally {
     delete process.env.WEBINAR_MEET_DOMAIN;
     delete process.env.WEBINAR_JWT_SECRET;

@@ -44,6 +44,7 @@ import {
 import { liveBanState, liveRoomConfigured, presenceOffsetMs } from "./live-model";
 import { fetchSessionRecordingRow, listRecordingEventRows, listSessionBanRows, listUserBanRows, recentRecorderPrepareDurations } from "./live-store";
 import { chatConsentAllowsReplay, type QuestionReply, type ScriptItem, type SimulationChangeRecord, type WebinarKind, type WebinarSession } from "./model";
+import { openLinkOfRoomSettings, openLinkSharePath } from "./open-link-model";
 import { NO_PERSONA_LIST } from "./persona-model";
 import { listPersonas, readScriptPersonaAvatars, withPersonaAvatars } from "./persona-store";
 import { baseRecordingOf } from "./queries";
@@ -84,6 +85,11 @@ export type ConsoleWebinar = {
   hostUserId: string | null;
   id: string;
   kind: WebinarKind;
+  /**
+   * O caminho do link aberto (`/webinarios/<slug>/entrar`) para o Copiar link do topo do console (docs/30 D150): so com
+   * o link ligado, o webinario publicado e nao cancelado (openLinkSharePath); senao, nulo, e o botao nao aparece.
+   */
+  openLinkPath: string | null;
   /** Card Sala: a Sessao de pratica liga a sala de espera ate Comecar para todos. */
   practiceSession: boolean;
   /**
@@ -787,6 +793,7 @@ export async function getSessionConsoleData(webinarId: string, requestedSessionI
       hostUserId: row.host_user_id,
       id: row.id,
       kind,
+      openLinkPath: openLinkSharePath({ cancelledAt: row.cancelled_at, openLink: openLinkOfRoomSettings(row.room_settings), slug: row.slug, status: row.status }),
       practiceSession: roomSettings.practiceSession,
       presenterName,
       recordingDurationSeconds: baseRecordingOf(recordings)?.duration_seconds ?? null,
