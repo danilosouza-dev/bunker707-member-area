@@ -431,3 +431,35 @@ test("o microfone: direto do aparelho, limpo pelo Isolamento de Som da Apple em 
   assert.match(main, /matchAll\(\/\^modo \(isolado\|direto\|fechado\)\\s\*\$\/gm\)/);
   assert.match(read("pagina/prova.html"), /O aplicativo limpa o microfone sozinho, com o Isolamento de Som do Mac/);
 });
+
+test("ao fechar o console, o aviso das cenas não vai para a página que já sumiu (o aplicativo caía com Object has been destroyed)", () => {
+  const main = read("main.js");
+  const viva = main.match(/^const janelaViva = .*$/m)[0];
+  const avisar = main.match(/^function avisarConsoles\(\) \{\n[\s\S]*?\n\}$/m)[0];
+  const janela = (paginaSumiu) => {
+    const recebidos = [];
+    return {
+      recebidos,
+      isDestroyed: () => false,
+      webContents: {
+        isDestroyed: () => paginaSumiu,
+        send: (canal, dados) => {
+          if (paginaSumiu) throw new TypeError("Object has been destroyed");
+          recebidos.push([canal, dados]);
+        }
+      }
+    };
+  };
+  const fechando = janela(true);
+  const aberta = janela(false);
+  const rodar = new Function("consoles", "dadosDoConsole", `${viva}\n${avisar}\navisarConsoles();\nreturn janelaViva;`);
+
+  const janelaViva = rodar(new Set([fechando, aberta]), () => ({ camera: false }));
+  assert.deepEqual(aberta.recebidos, [["apresentacao:estado", { camera: false }]]);
+  assert.equal(janelaViva(fechando), false);
+  assert.equal(janelaViva(null), false);
+  assert.equal(janelaViva(aberta), true);
+  // Os outros envios do processo principal tambem conferem a pagina, nao so a janela.
+  assert.doesNotMatch(main, /if \(!win\.isDestroyed\(\)\) \{\n\s+win\.webContents\./);
+  assert.doesNotMatch(main, /ajustesWin && !ajustesWin\.isDestroyed\(\)\) \{\n\s+ajustesWin\.webContents\.send/);
+});

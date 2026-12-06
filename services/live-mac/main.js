@@ -46,6 +46,10 @@ function trusted(url) {
 // As janelas do console (e a do teste do microfone). Fechada a ultima, a camera flutuante e os ajustes fecham junto.
 const consoles = new Set();
 
+// A janela que ainda aceita mensagens. Ao fechar, a pagina some antes da janela: mandar algo nesse meio-tempo derrubava o
+// aplicativo com "Object has been destroyed" (visto ao encerrar a sessao no console, 05/12/2026).
+const janelaViva = (win) => Boolean(win && !win.isDestroyed() && !win.webContents.isDestroyed());
+
 function open(url) {
   const win = new BrowserWindow({ width: 1440, height: 900, backgroundColor: "#0b0b0c", title: "Live Bunker707", webPreferences: { autoplayPolicy: "no-user-gesture-required", contextIsolation: true, nodeIntegrationInSubFrames: true, preload: path.join(__dirname, "preload.js"), sandbox: true } });
   win.loadURL(url);
@@ -158,7 +162,7 @@ function avisarMicrofone() {
     document.documentElement.append(box);
   };
   for (const win of consoles) {
-    if (!win.isDestroyed()) {
+    if (janelaViva(win)) {
       win.webContents.executeJavaScript(`(${banner})(${JSON.stringify(text)})`).catch(() => {});
     }
   }
@@ -566,7 +570,7 @@ function acertarAtalhoDoDesenho() {
 const dadosDosAjustes = () => ({ ajustes: ajustes.get(), cenas: flutuante.getScenesState(), estado: flutuante.getState(), naLive: naLive(), telas: desenho.listDrawingDisplays() });
 
 function avisarAjustes() {
-  if (ajustesWin && !ajustesWin.isDestroyed()) {
+  if (janelaViva(ajustesWin)) {
     ajustesWin.webContents.send("ajustes:estado", dadosDosAjustes());
   }
 }
@@ -625,7 +629,7 @@ function dadosDoConsole() {
 function avisarConsoles() {
   const dados = dadosDoConsole();
   for (const win of consoles) {
-    if (!win.isDestroyed()) {
+    if (janelaViva(win)) {
       win.webContents.send("apresentacao:estado", dados);
     }
   }
@@ -636,7 +640,7 @@ function doConsole(event) {
   try {
     const frame = event.senderFrame;
     const url = new URL(frame.url);
-    return [...consoles].some((win) => !win.isDestroyed() && win.webContents === event.sender) && frame === event.sender.mainFrame && url.origin === SITE && SALA_DO_CONSOLE.test(url.pathname);
+    return [...consoles].some((win) => janelaViva(win) && win.webContents === event.sender) && frame === event.sender.mainFrame && url.origin === SITE && SALA_DO_CONSOLE.test(url.pathname);
   } catch {
     return false;
   }
@@ -732,7 +736,7 @@ ipcMain.on("apresentacao:tela", (event, fase, info) => {
   montarMenu();
 });
 
-const fromAjustes = (event) => Boolean(ajustesWin && !ajustesWin.isDestroyed() && event.sender === ajustesWin.webContents);
+const fromAjustes = (event) => janelaViva(ajustesWin) && event.sender === ajustesWin.webContents;
 ipcMain.handle("ajustes:ler", (event) => (fromAjustes(event) ? dadosDosAjustes() : null));
 ipcMain.on("ajustes:guardar", (event, patch) => {
   if (!fromAjustes(event) || !patch || typeof patch !== "object") {
