@@ -424,12 +424,41 @@ test("o microfone: direto do aparelho, limpo pelo Isolamento de Som da Apple em 
   assert.match(swift, /let count = min\(480, total - offset\)/);
   assert.match(swift, /AudioUnitRender\(stage\.unit, &flags, &stamp, 0, UInt32\(count\), stage\.out\.mutableAudioBufferList\)/);
   // Sem as duas passagens o som vai direto, e uma passagem que falha deixa aquele pedaço direto (nunca um buraco).
-  assert.match(swift, /if stages\.count < ISOLATION_PASSES \{ stages = \[\] \}\n  voiceMode = stages\.isEmpty \? "direto" : "isolado"/);
+  assert.match(swift, /if stages\.count < ISOLATION_PASSES \{\n[^\n]*AudioComponentInstanceDispose\(stage\.unit\) \}\n\s*stages = \[\]\n/);
+  assert.match(swift, /voiceMode = stages\.isEmpty \? "direto" : "isolado"\n  say\("pronto/);
   assert.match(swift, /else \{ current = raw; break \}/);
   // O aplicativo lê o modo que a captura conta, mostra no menu e avisa quando ficou sem a limpeza.
   assert.match(swift, /say\("modo \\\(voiceMode\)"\)/);
   assert.match(main, /matchAll\(\/\^modo \(isolado\|direto\|fechado\)\\s\*\$\/gm\)/);
   assert.match(read("pagina/prova.html"), /O aplicativo limpa o microfone sozinho, com o Isolamento de Som do Mac/);
+});
+
+test("o microfone escuta no formato do próprio aparelho e religa sozinho quando o Mac muda o som (a live ficou sem voz com o fone Bluetooth)", () => {
+  const swift = read("nativo/captura.swift");
+  const start = swift.match(/^func startVoice\(\) \{\n[\s\S]*?\n\}$/m)[0];
+  // O formato vem do aparelho de entrada, nunca do que o motor guardou antes da troca (era o da saída: 44,1 kHz do fone
+  // Bluetooth contra 48 kHz do Fifine, e o Mac recusava a escuta).
+  assert.doesNotMatch(swift, /input\.outputFormat\(forBus: 0\)/);
+  assert.match(start, /let hardware = input\.inputFormat\(forBus: 0\)/);
+  assert.match(start, /sampleRate: hardware\.sampleRate, channels: hardware\.channelCount/);
+  // Antes de escutar de novo, o motor para e a escuta anterior sai.
+  assert.ok(start.indexOf("engine.stop()") < start.indexOf("input.installTap("));
+  assert.ok(start.indexOf("input.removeTap(onBus: 0)") < start.indexOf("input.installTap("));
+  // A limpeza é refeita quando o ritmo do aparelho muda.
+  assert.match(start, /if stagesRate != hardware\.sampleRate \{/);
+  // Trocar de aparelho só quando a entrada está em outro: trocar de novo avisaria outra mudança, sem fim.
+  assert.match(swift, /if currentDevice\(unit\) == device \{ return \}/);
+  // Religa quando o Mac muda o som, quando o motor para e quando o microfone passa 3 s sem entregar nada.
+  assert.match(swift, /forName: \.AVAudioEngineConfigurationChange, object: engine, queue: \.main\) \{ _ in\n\s*scheduleRestart\(/);
+  assert.match(swift, /t - lastAudioAt > 3/);
+  assert.match(start, /lastAudioAt = now\(\)/);
+  // Sem som, o menu diz "fechado", nunca "isolado" com a live muda.
+  assert.match(swift, /voiceMode = "fechado"\n\s*scheduleRestart\("sem som"\)/);
+  // Uma religada por vez, e devagar se já religou há pouco.
+  assert.match(swift, /if restartPending \{ return \}\n  restartPending = true/);
+  assert.match(swift, /let delay = now\(\) - lastRestart < 3 \? 3\.0 : 0\.3/);
+  // Não liga a captura só uma vez e para: a vigia começa junto.
+  assert.match(swift, /startVoice\(\)\n  watchVoice\(\)/);
 });
 
 test("ao fechar o console, o aviso das cenas não vai para a página que já sumiu (o aplicativo caía com Object has been destroyed)", () => {

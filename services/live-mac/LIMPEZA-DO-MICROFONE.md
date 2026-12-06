@@ -464,6 +464,13 @@ Conferido de verdade, no microfone do produtor:
 - o `nativo/captura.swift` novo, compilado à parte e rodado 8 s no microfone dele: escolheu o Fifine, respondeu
   `pronto 48000.0` e `modo isolado`, pico 0,614.
 
+- em 06/12/2026, a live **sem voz** com o fone Bluetooth (QCY-T13, 44,1 kHz) como saída do Mac e o Fifine (48 kHz)
+  como entrada: a captura lia o formato logo depois de trocar para o Fifine, ainda o da saída, e o Mac recusava a
+  escuta (`Format mismatch … Failed to create tap, config change pending!` no registro do Mac), enquanto ela dizia
+  `pronto 44100.0` e `modo isolado`. A captura do 0.2.9, rodada 4 s, entregou 0 bytes; a corrigida (formato pelo
+  `inputFormat` do aparelho, religar quando o Mac muda o som ou quando o microfone passa 3 s calado, e `modo fechado`
+  enquanto não há som), 3,4 s de som em 4 s, a `pronto 48000.0`. A fala por ela não foi ouvida nem medida ainda.
+
 Conferido só por teste automático (`node --test tests/live-mac-camera.test.mjs`, 100 de 100): os valores de fábrica,
 os textos do menu, da faixa e da tela de Ajustes, e o desenho do corte.
 
