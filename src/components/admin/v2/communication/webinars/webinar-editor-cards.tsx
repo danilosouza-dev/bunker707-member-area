@@ -29,7 +29,7 @@ import {
   type WebinarPermissions
 } from "@/server/webinars/editor-model";
 import { toTime, type AccessMode, type ChatMode, type WebinarDraft, type WebinarSession } from "@/server/webinars/model";
-import { OPEN_LINK_FIELDS, OPEN_LINK_FIELD_MODES, webinarEntryPath, type OpenLinkFieldMode } from "@/server/webinars/open-link-model";
+import { OPEN_LINK_FIELDS, OPEN_LINK_FIELD_MODES, openLinkShareUrl, webinarEntryPath, type OpenLinkFieldMode } from "@/server/webinars/open-link-model";
 import type { WebinarEditorOptions } from "@/server/webinars/queries";
 import { AdminField, PillGroup, adminInputClass, adminTextareaClass, fieldDescribedBy } from "../../form";
 import { AdminSwitch } from "../../settings/kit";
@@ -460,7 +460,7 @@ function OpenLinkSection({
   const [copied, setCopied] = useState(false);
 
   // So publicado: antes da primeira publicacao o endereco acompanha o titulo e o link copiado daria 404 (D135).
-  const url = saved?.published ? `${origin}${webinarEntryPath(saved.slug)}` : null;
+  const url = saved?.published ? openLinkShareUrl(origin, webinarEntryPath(saved.slug)) : null;
 
   async function copyLink() {
     if (!url) {
