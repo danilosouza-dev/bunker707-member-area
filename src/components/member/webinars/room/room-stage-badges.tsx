@@ -9,18 +9,21 @@ import type { RoomPresentBadge } from "./room-layout-model";
 import { RoomWideHidden } from "./screen/room-wide-hidden";
 
 // Os selos do palco (docs/31 V2-4), por cima do video, no lugar dos selos do cabecalho: em cima a esquerda, o selo do
-// momento ("Ao vivo · 00:42:10" em vermelho na Live ao vivo; na gravada, a regra D10 do docs/30 §1.6: "Ao vivo" so com
-// a decisao da equipe, senao "Sessão das 20:00" com o tempo; "Replay" no Replay; na Live ao vivo antes de comecar, com
-// a sala aberta, "Aguardando o apresentador", como dizia o cabecalho antes do V2), ao lado dele o selo de quem assiste
-// agora (o icone de pessoas e o numero, "1.234"; a frase inteira, "1.234 assistindo agora", no title e para o leitor de
-// tela; docs/31 §11.5: o numero saiu da linha do titulo e some no Replay e com a sessao encerrada) e, por ultimo,
-// "Gravando" enquanto o gravador grava; embaixo a esquerda, "{nome} · Apresentador"; embaixo a direita, "Assistente" com o Assistente de IA
-// ligado, so a partir de lg (no celular o canto e do Modo cinema) e sempre antes da coluna de miniaturas do iframe
-// (--room-video-right, room-layout-model.ts). Pilulas de 32 px (26 px abaixo de lg); no celular o "Ao vivo" fica so com
-// o tempo (a frase inteira no title e para o leitor de tela). Nada aqui recebe o toque: o video por baixo continua
-// clicavel. O "Ao vivo" e o "Gravando" sao iguais nos dois temas (sobre o video); o apresentador e o Assistente usam os
-// tokens --room-on-video-* (docs/31 V2-11). Os data-testid room-on-air, room-present e live-recording sao os de antes,
-// no palco.
+// momento (na Live ao vivo, o ponto vermelho e o tempo, "00:42:10"; na gravada, a regra D10 do docs/30 §1.6: o ponto e o
+// tempo so com a decisao da equipe, senao "Sessão das 20:00" com o tempo; "Replay" no Replay; na Live ao vivo antes de
+// comecar, com a sala aberta, "Aguardando o apresentador", como dizia o cabecalho antes do V2), ao lado dele o selo de
+// quem assiste agora (o icone de pessoas e o numero, "1.234"; a frase inteira, "1.234 assistindo agora", no title e para
+// o leitor de tela; docs/31 §11.5: o numero saiu da linha do titulo e some no Replay e com a sessao encerrada) e, por
+// ultimo, "Gravando" enquanto o gravador grava; embaixo a esquerda, "{nome} · Apresentador"; embaixo a direita,
+// "Assistente" com o Assistente de IA ligado, so a partir de lg (no celular o canto e do Modo cinema) e sempre antes da
+// coluna de miniaturas do iframe (--room-video-right, room-layout-model.ts). Pilulas de 32 px (26 px abaixo de lg).
+// Translucidas (docs/30 D155, docs/31 §23): a aula vai inteira dentro da imagem (a tela, a camera flutuante, o desenho),
+// entao o selo fica onde sempre ficou e deixa ver o que esta atras: o fundo com pouca tinta, sem desfoque, e a sombra
+// do texto para ler sobre um slide claro. O "ao vivo" e o ponto vermelho, sem a palavra: a frase inteira ("Ao vivo ·
+// 00:42:10") fica no title e para o leitor de tela. Nada aqui recebe o toque: o video por baixo continua clicavel. O
+// tempo no ar, quem assiste e o "Gravando" sao iguais nos dois temas (sobre o video); o apresentador e o Assistente
+// usam os tokens --room-on-video-* (docs/31 V2-11). Os data-testid room-on-air, room-present e live-recording sao os de
+// antes, no palco.
 // O console de quem apresenta (docs/31 V2-13) usa as mesmas pecas e passa o que so ele tem: o selo do momento fora do ar
 // (`label`, neutro como o "waiting"), o papel do selo de baixo ("Você · Co-apresentador") e o canto de cima a direita
 // (os presentes com o pico, antes da coluna de miniaturas). A sala nao passa nada disso, e o HTML dela fica igual.
@@ -29,7 +32,7 @@ import { RoomWideHidden } from "./screen/room-wide-hidden";
 
 /** O selo de cima a esquerda: o momento da sala. */
 export type RoomStageTopLeft =
-  /** A Live ao vivo no ar: a frase inteira ("Ao vivo · 00:42:10") e a curta ("00:42:10"), montadas pela sala. */
+  /** A Live ao vivo no ar: a frase inteira ("Ao vivo · 00:42:10", no title e para o leitor de tela) e o tempo que aparece ("00:42:10"), montados pela sala. */
   | { kind: "on_air"; label: string; short: string }
   /** A Live gravada com o "Ao vivo" ligado pela equipe (D10): o tempo anda sozinho pelo offset. */
   | { getOffsetMs?: () => number; kind: "recorded_on_air" }
@@ -66,31 +69,35 @@ export type RoomStageBadgesProps = {
 const PILL =
   "pointer-events-none inline-flex h-[26px] max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-[9px] text-[11px] leading-none lg:h-8 lg:gap-2 lg:px-3 lg:text-xs [&_svg]:size-3.5 [&_svg]:shrink-0";
 const DOT = "inline-block size-1.5 shrink-0 rounded-full lg:size-2";
-/** Sobre o video e igual nos dois temas: o "Gravando", a "Sessão das 20:00" e o "Replay". */
-const ON_VIDEO = "bg-black/60 font-semibold text-white";
-/** O apresentador e o Assistente: os tokens do tema (no claro, a pilula branca). */
-const ON_VIDEO_THEMED = "bg-room-on-video-bg font-semibold text-room-on-video-fg";
-const ON_AIR = "bg-room-accent font-bold tabular-nums text-white";
+/**
+ * Sobre o video e igual nos dois temas: o tempo no ar, quem assiste, o "Gravando", a "Sessão das 20:00" e o "Replay".
+ * Translucida (docs/30 D155): o fundo deixa ver o que esta atras, sem desfoque (o desfoque esconderia a imagem), e a
+ * sombra do texto guarda a leitura sobre um slide claro.
+ */
+const ON_VIDEO = "bg-black/35 font-semibold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.65)]";
+/** O apresentador e o Assistente: os tokens do tema (no claro, a pilula branca), tambem translucidos. */
+const ON_VIDEO_THEMED = "bg-room-on-video-bg/60 font-semibold text-room-on-video-fg";
+/** O tempo no ar: a pilula translucida de sempre, em negrito; o vermelho fica so no ponto. */
+const ON_AIR = "font-bold tabular-nums";
+/** O ponto vermelho do "ao vivo": o simbolo no lugar da palavra. */
+const LIVE_DOT = "bg-room-accent";
 
 function TopLeft({ topLeft }: { topLeft: RoomStageTopLeft }) {
   const copy = WEBINAR_COPY.sala;
   switch (topLeft.kind) {
     case "on_air":
       return (
-        <span className={cn(PILL, ON_AIR)} data-testid="room-on-air" title={topLeft.label}>
-          <span aria-hidden="true" className={cn(DOT, "bg-white")} />
-          <span className="hidden sm:inline">{topLeft.label}</span>
-          <span aria-hidden="true" className="sm:hidden">
-            {topLeft.short}
-          </span>
-          <span className="sr-only sm:hidden">{topLeft.label}</span>
+        <span className={cn(PILL, ON_VIDEO, ON_AIR)} data-testid="room-on-air" title={topLeft.label}>
+          <span aria-hidden="true" className={cn(DOT, LIVE_DOT)} />
+          <span aria-hidden="true">{topLeft.short}</span>
+          <span className="sr-only">{topLeft.label}</span>
         </span>
       );
     case "recorded_on_air":
       return (
-        <span className={cn(PILL, ON_AIR)} data-testid="room-on-air">
-          <span aria-hidden="true" className={cn(DOT, "bg-white")} />
-          <span className="max-sm:sr-only">{copy.aoVivo} · </span>
+        <span className={cn(PILL, ON_VIDEO, ON_AIR)} data-testid="room-on-air" title={copy.aoVivo}>
+          <span aria-hidden="true" className={cn(DOT, LIVE_DOT)} />
+          <span className="sr-only">{copy.aoVivo} · </span>
           <RoomElapsed getOffsetMs={topLeft.getOffsetMs} />
         </span>
       );

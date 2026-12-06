@@ -61,10 +61,12 @@ async function entrarNaSala(page: Page) {
 test("Entrar 90 s depois do inicio: a sala abre, o player falso recebe setCurrentTime(~90), Ativar som liga o som e o selo Ao vivo aparece com o contador", async ({ page }) => {
   const sala = await entrarNaSala(page);
   await expect(sala).toHaveAttribute("data-room-phase", "live");
-  // O selo Ao vivo fica no palco (docs/31 V2-4), uma versao so; no cabecalho, nenhum selo.
+  // O selo Ao vivo fica no palco (docs/31 V2-4), uma versao so; no cabecalho, nenhum selo. Na tela ele e o ponto
+  // vermelho com o tempo (docs/30 D155): a palavra fica no title e para o leitor de tela.
   const palco = sala.locator('[data-room-slot="stage-box"]');
-  await expect(palco.getByText(/^Ao vivo/).filter({ visible: true })).toBeVisible();
   await expect(palco.getByTestId("room-on-air")).toBeVisible();
+  await expect(palco.getByTestId("room-on-air")).toHaveAttribute("title", "Ao vivo");
+  await expect(palco.getByTestId("room-on-air")).toHaveText(/^Ao vivo · [\d:]+$/);
   await expect(sala.locator("header").getByText(/^Ao vivo/)).toHaveCount(0);
   // Quem assiste agora: o selo com o icone de pessoas e o numero, no palco ao lado do selo do momento (docs/31 §11.5);
   // a frase inteira fica no title. O cabecalho nao leva mais o numero.

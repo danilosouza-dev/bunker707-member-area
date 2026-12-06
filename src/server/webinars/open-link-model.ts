@@ -100,6 +100,24 @@ export function webinarEntryPath(slug: string): string {
   return `/webinarios/${slug}/entrar`;
 }
 
+/**
+ * O caminho do link que a equipe manda (o "Link para mandar" do editor e o Copiar link do console, D150): so com o
+ * link ligado, o webinario publicado (antes disso o endereco ainda muda com o titulo, D135) e nao cancelado, as mesmas
+ * condicoes em que o formulario abre para quem recebe (guests.loadOpenLinkWebinar). Senao, nulo.
+ */
+export function openLinkSharePath(webinar: { cancelledAt?: string | null; openLink?: Pick<OpenLinkSettings, "enabled"> | null; slug: string; status: string }): string | null {
+  if (!openLinkEnabled(webinar) || webinar.status !== "published" || webinar.cancelledAt) {
+    return null;
+  }
+
+  return webinarEntryPath(webinar.slug);
+}
+
+/** O endereco inteiro do link: a origem do navegador (o endereco que a equipe abriu e o que o aluno abre) e o caminho. */
+export function openLinkShareUrl(origin: string, path: string): string {
+  return `${origin.replace(/\/+$/, "")}${path}`;
+}
+
 /** Ate onde vai a descricao no cartao de quem recebe o link (os mensageiros cortam perto disso). */
 const SHARE_DESCRIPTION_LIMIT = 200;
 

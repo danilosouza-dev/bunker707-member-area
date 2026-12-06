@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CircleStop, DoorOpen, Lock, LockOpen, Play, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, CircleStop, DoorOpen, Link2, Lock, LockOpen, Play, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { RoomThemeButton } from "@/components/member/webinars/room/room-header";
 import { RoomPill, roomPillClassName } from "@/components/member/webinars/room/room-pill";
@@ -25,7 +25,9 @@ import type { WebinarSession } from "@/server/webinars/model";
 // so pelo teclado e o ponto verde dentro so com a sessao escolhida no ar), o Atualizar (o circulo sem fundo: o
 // icone gira enquanto le, o botao nunca fica desligado por isso, e a regiao viva so para o leitor de tela fala o
 // clique, a falta de resposta e a volta, consolePollStep; o sem resposta tambem fica na tela, na faixa abaixo do topo,
-// docs/31 V2-A50), os botoes de situacao da sessao em pilulas M do YouTube (consoleTopActionsFor: Abrir a sala e
+// docs/31 V2-A50), o Copiar link da live so com o link aberto ligado (docs/30 D150 e docs/31 §22: o circulo tonal com
+// a corrente e a dica ate 1535 px, a pilula "Copiar link" a partir de 1536 px; copiado, o visto no lugar da corrente
+// por 2 s, e o aviso "Link copiado" e do console), os botoes de situacao da sessao em pilulas M do YouTube (consoleTopActionsFor: Abrir a sala e
 // Trancar no tonal, Começar para todos e Abrir sessão no branco, Encerrar live e Encerrar sessão no vermelho, Ver
 // relatório no tonal) e, sempre por ultimo, o Tema (o botao da sala, centrado sobre o trilho). O Trancar diz a acao no
 // nome (Trancar a sala ou Destrancar a sala), sem aria-pressed (docs/31 V2-7). Sem messaging.publish, os botoes da
@@ -56,6 +58,13 @@ type ConsoleTopBarProps = {
   editorHref: string;
   onAction: (id: Exclude<ConsoleTopActionId, "lock" | "report">) => void;
   onChangeSession: (sessionId: string) => void;
+  /**
+   * Copiar o link aberto da live (docs/30 D150). Sem ele (o link aberto desligado, o webinario por publicar ou
+   * cancelado), o botao nao aparece.
+   */
+  onCopyLink?: (() => void) | null;
+  /** O link acabou de ser copiado: o visto no lugar da corrente (2 s). */
+  linkCopied?: boolean;
   onLock: (locked: boolean) => void;
   onRefresh: () => void;
   onToggleTheme: () => void;
@@ -183,7 +192,9 @@ export function ConsoleTopBar(props: ConsoleTopBarProps) {
 
       <div className="flex min-w-0 items-center gap-2 max-lg:-mx-1 max-lg:overflow-x-auto max-lg:px-1 max-lg:py-1 max-lg:[scrollbar-width:none] lg:shrink-0 max-lg:[&::-webkit-scrollbar]:hidden">
         <RoomSelectPill<string>
-          className="max-w-72 shrink-0 xl:max-w-80"
+          // Com o Copiar link, de 1024 a 1279 px o seletor cede os 48 px do circulo (240 no lugar de 288): o titulo fica
+          // com a mesma largura de antes.
+          className={cn("max-w-72 shrink-0 xl:max-w-80", props.onCopyLink && "lg:max-xl:max-w-60")}
           disabled={props.sessions.length === 0}
           id="console-session"
           label={v2.rotuloSessao}
@@ -202,6 +213,23 @@ export function ConsoleTopBar(props: ConsoleTopBarProps) {
         <span aria-live="polite" className="sr-only" data-console-polling={props.poll.offline ? "offline" : props.reading ? "updating" : "idle"}>
           {POLL_NOTICE[props.poll.notice]}
         </span>
+        {props.onCopyLink ? (
+          <>
+            {/* Ate 1535 px, o circulo com a dica (o topo nao tem lugar para o texto com os botoes da sessao); dai em diante, a pilula com o texto. */}
+            <RoomTooltip className="shrink-0 2xl:hidden" label={v2.copiarLinkDaLive} side="below">
+              <RoomPill data-console-copy-link="circle" data-copied={props.linkCopied ? "" : undefined} icon={props.linkCopied ? Check : Link2} label={v2.copiarLinkDaLive} onClick={props.onCopyLink} shape="circle" tone="tonal" />
+            </RoomTooltip>
+            <RoomPill
+              className="max-2xl:hidden"
+              data-console-copy-link="pill"
+              data-copied={props.linkCopied ? "" : undefined}
+              icon={props.linkCopied ? Check : Link2}
+              label={v2.copiarLink}
+              onClick={props.onCopyLink}
+              tone="tonal"
+            />
+          </>
+        ) : null}
         {actions.map(actionButton)}
         <RoomThemeButton className="shrink-0" onToggle={props.onToggleTheme} theme={props.theme} />
       </div>

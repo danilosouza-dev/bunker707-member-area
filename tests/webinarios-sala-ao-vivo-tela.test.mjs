@@ -605,9 +605,13 @@ test("no ar: o palco 16:9 com 'Ao vivo · 00:42:10', o selo de quem assiste agor
   assert.ok(palcoInicio > 0 && palco.length > 0, "o palco");
   assert.doesNotMatch(cabecalho, /Ao vivo|Gravando|room-on-air|live-recording/, "nenhum selo no cabecalho");
   assert.match(palco, /data-testid="room-on-air" title="Ao vivo · 00:42:10"/, "o Ao vivo no palco, a frase inteira no title");
-  assert.match(palco, /<span class="hidden sm:inline">Ao vivo · 00:42:10<\/span>/, "no computador, a frase inteira");
-  assert.match(palco, /<span aria-hidden="true" class="sm:hidden">00:42:10<\/span>/, "no celular, so o tempo");
-  assert.match(palco, /<span class="sr-only sm:hidden">Ao vivo · 00:42:10<\/span>/, "e o leitor de tela ouve a frase");
+  // O "ao vivo" e o ponto vermelho com o tempo, sem a palavra, em toda largura (docs/30 D155): o selo fica por cima da
+  // imagem e ocupa o minimo; a frase inteira continua para o leitor de tela.
+  assert.match(
+    palco,
+    /data-testid="room-on-air" title="Ao vivo · 00:42:10"><span aria-hidden="true" class="[^"]*\bbg-room-accent\b[^"]*"><\/span><span aria-hidden="true">00:42:10<\/span><span class="sr-only">Ao vivo · 00:42:10<\/span><\/span>/,
+    "o ponto vermelho, o tempo e a frase so para o leitor de tela"
+  );
   assert.match(palco, /data-testid="live-recording" title="Gravando">[\s\S]*?Gravando<\/span>/, "o Gravando no palco");
   assert.match(palco, /data-room-badge="presenter"[\s\S]*?>Danilo S\. · Apresentador</, "quem apresenta, embaixo a esquerda");
   assert.ok(palco.indexOf('data-testid="room-on-air"') < palco.indexOf('data-testid="live-recording"'), "o Gravando ao lado do Ao vivo");
@@ -673,7 +677,7 @@ test("antes de abrir: o aluno ve Aguardando o apresentador com a contagem (o cha
   // Ao lado dele, quem ja esta na sala (docs/31 §11.5), e mais nada na fileira de cima.
   assert.match(
     palcoDe(espera),
-    /data-room-badges="top"><span class="[^"]*bg-black\/60[^"]*" data-room-badge="waiting">Aguardando o apresentador<\/span><span class="[^"]*" data-testid="room-present" title="7 assistindo agora">[\s\S]*?<span class="sr-only">7 assistindo agora<\/span><\/span><\/div>/
+    /data-room-badges="top"><span class="[^"]*bg-black\/35[^"]*" data-room-badge="waiting">Aguardando o apresentador<\/span><span class="[^"]*" data-testid="room-present" title="7 assistindo agora">[\s\S]*?<span class="sr-only">7 assistindo agora<\/span><\/span><\/div>/
   );
   assert.doesNotMatch(cabecalhoDe(espera), /Aguardando o apresentador/, "nada no cabecalho");
   assert.doesNotMatch(palcoDe(espera), /room-on-air|data-room-badge="presenter"/, "sem o Ao vivo e sem quem apresenta antes de comecar");
