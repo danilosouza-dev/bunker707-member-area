@@ -59,8 +59,16 @@ export const LIVE_ROOM_RULES = {
   liveRefreshMs: 60_000,
   /** A espera antes de cada tentativa de voltar: 2 s, 4 s, 8 s. */
   reconnectBaseMs: 2_000,
-  /** Sem a entrada confirmada depois disto, a montagem conta como queda. */
+  /**
+   * Sem a entrada confirmada depois disto, a montagem conta como queda. Conta do fim do carregamento da pagina do motor
+   * (o iframe carregado), nunca do comeco: numa internet lenta o motor leva mais que isso so para baixar (live de
+   * 10/12/2026: cada tentativa cortava o download no meio e a seguinte comecava do zero; o aluno nunca entrou).
+   */
   joinTimeoutMs: 30_000,
+  /** O teto para a pagina do motor terminar de carregar; passado ele, a montagem conta como queda. */
+  joinLoadCeilingMs: 180_000,
+  /** Enquanto a pagina do motor carrega, o prazo e conferido de novo a cada tanto. */
+  joinLoadPollMs: 5_000,
   /** As ultimas mensagens em pilulas sobre o palco com o painel do chat fechado (docs/31 V2-8, tambem no computador). */
   overlayMessages: 2,
   /**
@@ -182,14 +190,48 @@ export function liveRoomScreen(input: {
 /**
  * O que fazer quando a montagem do iframe nao confirmou a entrada no prazo: com a sala de espera ligada (o aluno esta
  * na fila do iframe, que bate sozinho; ou voltando de uma queda com a sala trancada), esperar mais (`wait`: a espera
- * pela equipe nunca e falha nem tentativa gasta); senao, a queda (`drop`). A montagem ja confirmada, outra montagem ou
- * a saida do proprio aluno: nada (`ignore`).
+ * pela equipe nunca e falha nem tentativa gasta). Com a pagina do motor ainda carregando (`loadedAgoMs` nulo), esperar
+ * ate o teto `joinLoadCeilingMs` desde a montagem (`mountedAgoMs`); carregada, os 30 s contam do carregamento. Fora
+ * disso, a queda (`drop`). A montagem ja confirmada, outra montagem ou a saida do proprio aluno: nada (`ignore`). Sem
+ * os tempos (quem chama sem eles), so o prazo de 30 s desde a montagem, como antes.
  */
-export function joinTimeoutOutcome(input: { joined: boolean; leaving: boolean; lobby: boolean; sameMount: boolean }): "drop" | "ignore" | "wait" {
+export function joinTimeoutOutcome(input: {
+  joined: boolean;
+  leaving: boolean;
+  /** Ha quanto tempo a pagina do motor terminou de carregar nesta montagem; nulo ainda carregando. */
+  loadedAgoMs?: number | null;
+  lobby: boolean;
+  /** Ha quanto tempo a montagem comecou (o token recebido). */
+  mountedAgoMs?: number;
+  sameMount: boolean;
+}): "drop" | "ignore" | "wait" {
   if (!input.sameMount || input.joined || input.leaving) {
     return "ignore";
   }
-  return input.lobby ? "wait" : "drop";
+  if (input.lobby) {
+    return "wait";
+  }
+  if (input.mountedAgoMs === undefined || input.loadedAgoMs === undefined) {
+    return "drop";
+  }
+  if (input.loadedAgoMs === null) {
+    return input.mountedAgoMs < LIVE_ROOM_RULES.joinLoadCeilingMs ? "wait" : "drop";
+  }
+  return input.loadedAgoMs < LIVE_ROOM_RULES.joinTimeoutMs ? "wait" : "drop";
+}
+
+/**
+ * Quando conferir o prazo de novo depois de um `wait`: na sala de espera, em `joinTimeoutMs`; carregando, a cada
+ * `joinLoadPollMs`; carregada, no fim dos 30 s contados do carregamento.
+ */
+export function joinTimeoutRecheckMs(input: { loadedAgoMs: number | null; lobby: boolean }): number {
+  if (input.lobby) {
+    return LIVE_ROOM_RULES.joinTimeoutMs;
+  }
+  if (input.loadedAgoMs === null) {
+    return LIVE_ROOM_RULES.joinLoadPollMs;
+  }
+  return Math.max(LIVE_ROOM_RULES.joinLoadPollMs, LIVE_ROOM_RULES.joinTimeoutMs - input.loadedAgoMs);
 }
 
 /** A sala inteira da lugar a frase (removido, banido ou fora do acesso): sem iframe, sem chat. */

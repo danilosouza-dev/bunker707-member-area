@@ -25,6 +25,8 @@ require("../services/live-mac/testes/cenas-desenho.test.js");
 require("../services/live-mac/testes/teclas-da-camera.test.js");
 // O som do microfone: o atraso com a camera flutuante aberta e o corte do som fraco, sozinhos e dentro da fila da sala.
 require("../services/live-mac/testes/voz-efeitos.test.js");
+// O microfone da live: só o escolhido na sala move a captura (a procura do motor por um microfone com som não, 10/12/2026).
+require("../services/live-mac/testes/microfone-da-sala.test.js");
 // O desenho na tela: as contas do risco e dos quadros trazidas do Clacut, e as duas janelas dentro do aplicativo.
 require("../services/live-mac/testes/scene-drawing.test.js");
 require("../services/live-mac/testes/desenho.test.js");

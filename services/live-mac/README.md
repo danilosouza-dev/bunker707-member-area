@@ -22,7 +22,7 @@ Sai `out/Live Bunker707.app` e `out/Live-Bunker707-mac.zip`.
 
 Ao compartilhar a tela, o seletor do aplicativo mostra as telas e as janelas e a opção **Compartilhar o som do computador** (o som do Mac, sem o da própria sala).
 
-O microfone é o escolhido nas Configurações da sala (o seletor de microfone). Sem escolha, vale o padrão do Mac (Ajustes > Som > Entrada); cuidado: ligar a câmera pela Cam Link pode tornar o microfone da câmera o padrão.
+O microfone é o escolhido nas Configurações da sala (o seletor de microfone). Sem escolha, vale o padrão do Mac (Ajustes > Som > Entrada); cuidado: ligar a câmera pela Cam Link pode tornar o microfone da câmera o padrão. Desde a versão 0.2.12, só o microfone escolhido vai para a live: quando a sala abre outro microfone por alguns segundos (os medidores do menu do microfone, ou a procura de um microfone com som depois de 4 s de silêncio), esse outro vai pelo navegador e a live continua no escolhido. Antes, o último aberto ficava na live: na de 10/12/2026 o som saiu pelo microfone do headset com o Fifine escolhido (docs/30 D156).
 
 ## Câmera flutuante e cenas
 
