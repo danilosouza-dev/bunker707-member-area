@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import "./support/admin-action-stubs.mjs";
 
 // A sala ao vivo do aluno no navegador, a parte pura (docs/30 §1.3, §1.4, §1.7, §5.1, §6.3, §8.5 e §9; docs/18 §2.2):
@@ -636,6 +637,39 @@ test("Sessao de pratica e sala de espera: o aluno ve Aguardando o apresentador n
   assert.equal(prazo({ joined: true, lobby: true }), "ignore");
   assert.equal(prazo({ sameMount: false }), "ignore", "outra montagem");
   assert.equal(prazo({ leaving: true }), "ignore", "o aluno saiu");
+});
+
+test("internet lenta: o prazo de 30 s conta do fim do carregamento do motor, com um teto de 3 min para carregar (live de 10/12/2026)", () => {
+  const regras = model.LIVE_ROOM_RULES;
+  const prazo = (extra) => model.joinTimeoutOutcome({ joined: false, leaving: false, lobby: false, sameMount: true, ...extra });
+  // O aluno da live de 10/12/2026: o motor ainda baixando aos 30 s; antes, a sala desistia e a tentativa seguinte comecava do zero.
+  assert.equal(prazo({ loadedAgoMs: null, mountedAgoMs: 30_000 }), "wait", "ainda carregando aos 30 s: espera");
+  assert.equal(prazo({ loadedAgoMs: null, mountedAgoMs: regras.joinLoadCeilingMs - 1 }), "wait");
+  assert.equal(prazo({ loadedAgoMs: null, mountedAgoMs: regras.joinLoadCeilingMs }), "drop", "o teto: a rede que nunca carrega termina no erro");
+  // Carregou aos 100 s: os 30 s contam dali.
+  assert.equal(prazo({ loadedAgoMs: 10_000, mountedAgoMs: 110_000 }), "wait");
+  assert.equal(prazo({ loadedAgoMs: regras.joinTimeoutMs, mountedAgoMs: 130_000 }), "drop", "carregado e 30 s sem entrar: queda");
+  // A sala de espera continua sem prazo, e a montagem confirmada nao cai.
+  assert.equal(prazo({ loadedAgoMs: 60_000, lobby: true, mountedAgoMs: 90_000 }), "wait");
+  assert.equal(prazo({ joined: true, loadedAgoMs: null, mountedAgoMs: 999_000 }), "ignore");
+  assert.equal(regras.joinTimeoutMs, 30_000);
+  assert.ok(regras.joinLoadCeilingMs >= 120_000, "o teto cabe o motor (~1 MB) numa internet bem lenta");
+
+  // A proxima conferencia: carregando, a cada poucos segundos; carregado, no fim dos 30 s; na sala de espera, em 30 s.
+  assert.equal(model.joinTimeoutRecheckMs({ loadedAgoMs: null, lobby: false }), regras.joinLoadPollMs);
+  assert.equal(model.joinTimeoutRecheckMs({ loadedAgoMs: 10_000, lobby: false }), 20_000);
+  assert.equal(model.joinTimeoutRecheckMs({ loadedAgoMs: 29_000, lobby: false }), regras.joinLoadPollMs);
+  assert.equal(model.joinTimeoutRecheckMs({ loadedAgoMs: null, lobby: true }), regras.joinTimeoutMs);
+
+  // A sala le o carregamento do iframe desta montagem, e o hook do motor o marca no evento load do iframe.
+  const sala = readFileSync(new URL("../src/components/member/webinars/room/use-live-room.ts", import.meta.url), "utf8");
+  assert.match(sala, /loadedAt !== null && loadedAt >= mountedAt \? now - loadedAt : null/);
+  assert.match(sala, /frameLoadedAtRef\.current = jitsi\.frameLoadedAt;/);
+  assert.match(sala, /later\(check, joinTimeoutRecheckMs\(/);
+  const motor = readFileSync(new URL("../src/components/webinars/use-jitsi-meet.ts", import.meta.url), "utf8");
+  assert.match(motor, /iframe\.addEventListener\("load", \(\) => \{\s*if \(!disposed\) \{\s*setFrameLoadedAt\(Date\.now\(\)\);/);
+  assert.match(motor, /setFrameLoadedAt\(null\);/, "a montagem desfeita esquece o carregamento");
+  assert.match(motor, /const SCRIPT_TIMEOUT_MS = 60_000;/);
 });
 
 test("a recusa local (409 muted / kicked) vale so ate a proxima leitura da sessao: o silencio vencido e o Desfazer liberam sem recarregar", () => {

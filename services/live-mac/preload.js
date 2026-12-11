@@ -334,10 +334,68 @@ if (VOICE_ORIGINS.includes(location.origin) || location.protocol === "file:") {
       return feeds[kind].track.clone();
     }
 
+    /* microfone-da-sala:inicio (as tres funcoes abaixo nao usam nada de fora; testes/microfone-da-sala.test.js as roda) */
+    /** O id que um pedido de audio do getUserMedia traz ("" sem id: o microfone padrao). */
+    function idPedido(audio) {
+      const wanted = audio && typeof audio === "object" ? audio.deviceId : undefined;
+      const id = typeof wanted === "string" ? wanted : wanted && typeof wanted === "object" ? wanted.exact || wanted.ideal : undefined;
+      return typeof id === "string" ? id : "";
+    }
+
+    /** O aparelho de verdade de um id: o "default" e o "communications" do navegador repetem outro microfone da lista. */
+    function aparelhoReal(id, lista) {
+      const alvo = id || "default";
+      if (alvo !== "default" && alvo !== "communications") { return alvo; }
+      const alias = lista.find((d) => d.deviceId === alvo);
+      if (!alias) { return alvo; }
+      const reais = lista.filter((d) => d.deviceId !== "default" && d.deviceId !== "communications");
+      // O rotulo mais longo que fecha o do "Padrão - X" (um rotulo curto como "USB" nao rouba o de "Fone USB"); senao, o grupo.
+      let melhor = null;
+      for (const d of reais) {
+        if (d.label && alias.label && alias.label !== d.label && alias.label.endsWith(d.label) && (!melhor || d.label.length > melhor.label.length)) { melhor = d; }
+      }
+      const gemeo = melhor || (alias.groupId ? reais.find((d) => d.groupId === alias.groupId) : null);
+      return gemeo ? gemeo.deviceId : alvo;
+    }
+
+    /**
+     * Se o pedido e o do microfone da sala: o que o motor tem como escolhido (o escolhido pela pessoa, se ainda esta
+     * ligado ao Mac; senao, o que o motor usa; senao, o padrao do Mac). So esse pedido move a captura nativa.
+     */
+    function microfoneDaSala(pedido, ajustes, lista) {
+      const ligado = (id) => typeof id === "string" && id !== "" && lista.some((d) => d.deviceId === id);
+      const escolha = [ajustes.userSelectedMicDeviceId, ajustes.micDeviceId].find(ligado) || "default";
+      return aparelhoReal(pedido, lista) === aparelhoReal(escolha, lista);
+    }
+    /* microfone-da-sala:fim */
+
+    /** Os ajustes do motor da sala (a escolha do microfone); nulo fora da sala (o teste do microfone, o console). */
+    function ajustesDoMotor() {
+      try {
+        const settings = window.APP && window.APP.store && window.APP.store.getState()["features/base/settings"];
+        return settings && typeof settings === "object" ? settings : null;
+      } catch {
+        return null;
+      }
+    }
+
+    /**
+     * Com a captura ja aberta, se este pedido de audio e o da sala. O motor tambem abre os outros microfones do Mac por uns
+     * segundos: os medidores do menu do microfone e a procura de um microfone com som quando o som enviado fica 4 s em
+     * zero (o corte zera o silencio). Antes, cada um desses pedidos levava a captura para o aparelho pedido, e o ultimo
+     * ficava na live: na de 10/12/2026 a live saiu pelo microfone do headset com o Fifine escolhido. Esses pedidos agora
+     * levam o microfone do navegador e a live nao sai do escolhido. Sem os ajustes do motor, todo pedido vale, como antes.
+     */
+    async function pedidoDaSala(audio) {
+      const ajustes = ajustesDoMotor();
+      if (!ajustes) { return true; }
+      const lista = (await devices.enumerateDevices()).filter((d) => d.kind === "audioinput");
+      return microfoneDaSala(idPedido(audio), ajustes, lista);
+    }
+
     /** O nome do microfone que a sala pediu (pelo deviceId); sem pedido, o que o navegador usaria. */
     async function micName(audio) {
-      const wanted = audio && typeof audio === "object" ? audio.deviceId : undefined;
-      const id = typeof wanted === "string" ? wanted : wanted && (wanted.exact || wanted.ideal);
+      const id = idPedido(audio);
       let list = (await devices.enumerateDevices()).filter((d) => d.kind === "audioinput");
       // Sem uma captura de audio de verdade, o navegador nao conta os nomes dos microfones (nem para a sala escolher):
       // uma abertura rapida libera os nomes, e a faixa e fechada na hora.
@@ -351,6 +409,10 @@ if (VOICE_ORIGINS.includes(location.origin) || location.protocol === "file:") {
 
     devices.getUserMedia = async (constraints) => {
       if (!constraints || !constraints.audio) {
+        return originalUser(constraints);
+      }
+      // Um medidor ou a procura do motor: o microfone do navegador, e a captura da live fica onde esta.
+      if (feeds.voz && !(await pedidoDaSala(constraints.audio))) {
         return originalUser(constraints);
       }
       const video = constraints.video ? await originalUser({ video: constraints.video }) : null;
