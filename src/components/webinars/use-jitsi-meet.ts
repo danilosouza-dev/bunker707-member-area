@@ -62,7 +62,8 @@ declare global {
 
 export type JitsiStatus = "idle" | "loading" | "joining" | "joined" | "left" | "failed";
 
-const SCRIPT_TIMEOUT_MS = 20_000;
+// O external_api.js do motor; folgado para a internet lenta (o prazo de entrada da sala tem o teto dele).
+const SCRIPT_TIMEOUT_MS = 60_000;
 const loaders = new Map<string, Promise<JitsiMeetConstructor>>();
 
 /** O nonce da pagina: o passado pelo servidor ou o de um <script> que ja tem (o Next carimba os dele). */
@@ -138,6 +139,11 @@ export type UseJitsiMeet = {
   /** Manda um comando ao iframe; falso quando ainda nao ha sala montada. */
   executeCommand: (command: string, ...args: unknown[]) => boolean;
   /**
+   * Quando (Date.now) a pagina do motor terminou de carregar no iframe de agora (o evento load: o programa do motor ja
+   * baixou); nulo sem iframe ou ainda carregando. A sala do aluno conta o prazo de entrada a partir dai.
+   */
+  frameLoadedAt: number | null;
+  /**
    * O interfaceConfigOverwrite com que o iframe de agora foi montado (nulo sem iframe). O motor le essas chaves so na
    * montagem: a pagina compara com o que ela quer agora para saber o que so vale depois de recarregar (a fileira de
    * miniaturas embaixo, VERTICAL_FILMSTRIP; rodada v9, docs/30 D91).
@@ -163,6 +169,7 @@ export function useJitsiMeet<E extends string = JitsiListenedEvent>(input: UseJi
   const [status, setStatus] = useState<JitsiStatus>("idle");
   const [participantId, setParticipantId] = useState<string | null>(null);
   const [mountedInterfaceConfig, setMountedInterfaceConfig] = useState<Readonly<Record<string, unknown>> | null>(null);
+  const [frameLoadedAt, setFrameLoadedAt] = useState<number | null>(null);
 
   useEffect(() => {
     latest.current = input;
@@ -199,6 +206,11 @@ export function useJitsiMeet<E extends string = JitsiListenedEvent>(input: UseJi
         const iframe = instance.getIFrame?.();
         if (iframe) {
           iframe.setAttribute("allow", JITSI_IFRAME_ALLOW);
+          iframe.addEventListener("load", () => {
+            if (!disposed) {
+              setFrameLoadedAt(Date.now());
+            }
+          });
         }
         setStatus("joining");
         // Sem a lista, a da sala (o E padrao e o JitsiListenedEvent dela).
@@ -237,6 +249,7 @@ export function useJitsiMeet<E extends string = JitsiListenedEvent>(input: UseJi
       disposed = true;
       api.current = null;
       setMountedInterfaceConfig(null);
+      setFrameLoadedAt(null);
       setParticipantId(null);
       setStatus("idle");
       try {
@@ -279,5 +292,5 @@ export function useJitsiMeet<E extends string = JitsiListenedEvent>(input: UseJi
   const retry = useCallback(() => setMountKey((key) => key + 1), []);
 
   // Montando (o script ainda carrega ou a sala acabou de ser pedida de novo): "loading".
-  return { api, executeCommand, mountedInterfaceConfig, participantId, postToFrame, retry, status: ready ? (status === "idle" ? "loading" : status) : "idle" };
+  return { api, executeCommand, frameLoadedAt, mountedInterfaceConfig, participantId, postToFrame, retry, status: ready ? (status === "idle" ? "loading" : status) : "idle" };
 }

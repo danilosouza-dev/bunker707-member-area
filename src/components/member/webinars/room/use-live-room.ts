@@ -38,6 +38,7 @@ import {
   INITIAL_LIVE_SIGNALS,
   joinFailureOf,
   joinTimeoutOutcome,
+  joinTimeoutRecheckMs,
   LIVE_ROOM_RULES,
   liveNoticeSnack,
   lowerHandRequested,
@@ -453,22 +454,36 @@ export function useLiveRoom(input: UseLiveRoomInput): LiveRoomController {
   const { beacon: beaconQueue, push: pushEvent } = useRoomEventQueue({ enabled: entry !== "idle", onBlocked: refuse, sessionId, webinarId });
 
   /**
-   * Cada montagem do iframe tem 30 s para confirmar a entrada; senao conta como queda. Com a sala de espera ligada (o
-   * aluno na fila do iframe, ou voltando de uma queda com a sala trancada), a espera pela equipe nao conta: o prazo
-   * recomeca ate a sala de espera desligar ou a equipe admitir (joinTimeoutOutcome).
+   * Quando a pagina do motor terminou de carregar no iframe de agora (useJitsiMeet.frameLoadedAt), lido pelo prazo de
+   * entrada. O useJitsiMeet vem depois deste trecho: o valor chega pelo efeito logo abaixo da chamada dele.
+   */
+  const frameLoadedAtRef = useRef<number | null>(null);
+
+  /**
+   * Cada montagem do iframe tem 30 s para confirmar a entrada, contados do fim do carregamento da pagina do motor (numa
+   * internet lenta, so baixar o motor passa disso; ate `joinLoadCeilingMs` desde a montagem); senao conta como queda.
+   * Com a sala de espera ligada (o aluno na fila do iframe, ou voltando de uma queda com a sala trancada), a espera pela
+   * equipe nao conta: o prazo recomeca ate a sala de espera desligar ou a equipe admitir (joinTimeoutOutcome).
    */
   const armJoinTimeout = useCallback(() => {
     mountGenerationRef.current += 1;
     const generation = mountGenerationRef.current;
+    const mountedAt = Date.now();
     const check = () => {
+      const now = Date.now();
+      const loadedAt = frameLoadedAtRef.current;
+      // So o carregamento desta montagem conta (o de um iframe anterior e mais velho que ela).
+      const loadedAgoMs = loadedAt !== null && loadedAt >= mountedAt ? now - loadedAt : null;
       const outcome = joinTimeoutOutcome({
         joined: joinedGenerationRef.current === generation,
         leaving: leavingRef.current,
+        loadedAgoMs,
         lobby: lobbyRef.current,
+        mountedAgoMs: now - mountedAt,
         sameMount: generation === mountGenerationRef.current
       });
       if (outcome === "wait") {
-        later(check, LIVE_ROOM_RULES.joinTimeoutMs);
+        later(check, joinTimeoutRecheckMs({ loadedAgoMs, lobby: lobbyRef.current }));
       } else if (outcome === "drop") {
         droppingRef.current = false;
         dropRef.current();
@@ -734,6 +749,10 @@ export function useLiveRoom(input: UseLiveRoomInput): LiveRoomController {
     onEvent,
     room: reply?.room ?? null
   });
+
+  useEffect(() => {
+    frameLoadedAtRef.current = jitsi.frameLoadedAt;
+  }, [jitsi.frameLoadedAt]);
 
   /**
    * Uma troca de microfone ou de camera, aberta ANTES do set*Device com o estado de agora. O toque em Microfone /
