@@ -85,6 +85,7 @@ const JIT_BLOCKS_ARCHIVE = "Este webinário ainda atende pelo Começa quando voc
 const NOT_ARCHIVED_MESSAGE = "Esse webinário não está arquivado.";
 
 const KIND_LOCKED_MESSAGE = "O tipo não muda depois de publicar.";
+const LIVE_DATE_LOCKED_MESSAGE = "A live já começou ou já aconteceu: a data não muda mais.";
 const SESSION_MISSING_MESSAGE = "Essa sessão não existe mais.";
 const SESSION_NOT_SCHEDULED_MESSAGE = "Só uma sessão que ainda não começou muda de hora.";
 
@@ -393,6 +394,14 @@ export async function saveWebinarDraft(input: SaveWebinarInput): Promise<ActionR
 
     if (published) {
       const sameDate = draft.kind === "live" ? toTime(draft.scheduledAt) === toTime(current.scheduled_at) : true;
+      const liveNow = draft.kind === "live" ? liveSessionOf(bundle.sessions) : null;
+
+      // A Live ao vivo encerrada continua editavel (titulo, capa, quem pode ver, Avisar, o destino do replay), mas a
+      // data e de uma live que ja abriu: a sessao nao muda mais de hora, e a linha do webinario nao pode dizer outra.
+      if (liveNow && liveNow.status !== "scheduled" && !sameDate) {
+        throw new WebinarFieldError("scheduledAt", LIVE_DATE_LOCKED_MESSAGE);
+      }
+
       const problems = (await publishProblemsFor(db, current.id, draft, now.getTime())).filter((problem) => !(problem.message === WEBINAR_MESSAGES.pastDate && sameDate));
 
       if (problems[0]) {

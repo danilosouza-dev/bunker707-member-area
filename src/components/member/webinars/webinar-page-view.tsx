@@ -326,7 +326,7 @@ function Breadcrumbs({ accessPreviewMode, title }: { accessPreviewMode?: AccessP
       <Link className={link} href={withAccessPreviewParam(MEMBER_ROUTES.webinars, accessPreviewMode)}>
         {copy.titulo}
       </Link>
-      {/* No celular o titulo vem logo abaixo, grande: o caminho para em Webinários. */}
+      {/* No celular o titulo vem logo abaixo, grande: o caminho para em Lives. */}
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-zinc-500 max-sm:hidden" />
       <span aria-current="page" className="min-w-0 max-w-[min(100%,48ch)] truncate px-1 py-0.5 text-white max-sm:sr-only">
         {title}

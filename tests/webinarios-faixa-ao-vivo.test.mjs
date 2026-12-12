@@ -473,10 +473,10 @@ test("pagina do Webinario no padrao da area (docs/31 V2-17): o destaque com os c
   assert.match(agendada, /<img[^>]*aria-hidden="true"[^>]*class="[^"]*\bblur-3xl\b[^"]*"/, "o fundo desfocado, fora da leitura");
   assert.match(agendada, /<div class="[^"]*\baspect-\[2\/3\][^"]*\brounded-\[var\(--member-cover-radius\)\][^"]*" data-webinar-cover="">/, "a capa nitida 2:3 com o canto da area");
 
-  // O caminho: Início › Webinários › o titulo (o ultimo e a pagina de agora).
+  // O caminho: Início › Lives › o titulo (o ultimo e a pagina de agora).
   const caminho = agendada.match(/<nav aria-label="Você está em"[^>]*>([\s\S]*?)<\/nav>/);
   assert.ok(caminho, "o caminho");
-  assert.deepEqual(Array.from(caminho[1].matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g), (match) => `${match[2]}=${match[1]}`), ["Início=/", "Webinários=/webinarios"]);
+  assert.deepEqual(Array.from(caminho[1].matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g), (match) => `${match[2]}=${match[1]}`), ["Início=/", "Lives=/webinarios"]);
   assert.match(caminho[1], /<span aria-current="page"[^>]*>Aula de IA<\/span>/);
 
   // O titulo e o unico h1, grande (o curto), e a descricao vem em seguida.

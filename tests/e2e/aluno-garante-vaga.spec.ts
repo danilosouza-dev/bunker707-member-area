@@ -29,7 +29,7 @@ test("o card Proxima live entra na fileira Lives da pagina inicial e leva a /web
 
   await lives.getByRole("link", { name: "Ver todas" }).click();
   await expect(page).toHaveURL("/webinarios");
-  await expect(page.getByRole("heading", { level: 1, name: "Webinários" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Lives" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Próxima live" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 3, name: titulo })).toBeVisible();
   await expect(page.getByText(/Começa em \d+ d \d+ h/).first()).toBeVisible();

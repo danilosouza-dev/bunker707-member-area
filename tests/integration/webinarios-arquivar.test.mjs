@@ -8,7 +8,8 @@ import { limparWebinarios, seedEscolaDeTeste, seedWebinarioDeTeste, usuarioDeTes
 // contra o Supabase local: so o encerrado ou o cancelado se arquiva; o arquivado sai da lista sem filtro (fica no
 // filtro Arquivado) e da area do aluno (a pagina so abre para o publicado), e nada se apaga; Desarquivar volta como
 // era; o arquivado so e excluido sem dados de aluno (a inscricao da equipe nao conta, a da aluna conta), e o excluido
-// sai da lista e do editor; quem nao publica recebe 403; o arquivado nao se salva.
+// sai da lista e do editor; quem nao publica recebe 403; o arquivado nao se salva. Desde 12/12/2026, o encerrado
+// continua editavel (titulo, capa, descricao, quem pode ver, Avisar, o destino do replay), menos a data da live.
 
 const db = createLocalAdminClient();
 const contas = await seedEscolaDeTeste(db);
@@ -68,6 +69,35 @@ test("1. so o encerrado ou o cancelado se arquiva; quem nao publica recebe 403",
   const semPublicar = await actions.archiveWebinar({ id: webinarId });
   assert.deepEqual([semPublicar.ok, semPublicar.status], [false, 403]);
   assert.equal((await linha()).status, "published");
+});
+
+test("1b. o encerrado continua editavel: o titulo, a descricao e os dias do replay mudam; a data da live nao", async () => {
+  actAs(produtor);
+  const editor = await getWebinarEditorData(webinarId);
+  assert.equal(editor.situation, "ended");
+
+  const salvo = ok(
+    await actions.saveWebinarDraft({
+      draft: { ...editor.draft, description: "A live ja aconteceu; a descricao mudou depois.", replayDaysOnHome: 30 },
+      expectedUpdatedAt: (await linha()).updated_at,
+      id: webinarId
+    })
+  );
+  assert.equal(salvo.status, "published", "continua publicado");
+  const gravado = unwrap(await db.from("webinars").select("description, replay_days_on_home, scheduled_at").eq("id", webinarId).single(), "Lendo o que foi salvo");
+  assert.equal(gravado.description, "A live ja aconteceu; a descricao mudou depois.");
+  assert.equal(gravado.replay_days_on_home, 30);
+
+  // A data e de uma live que ja abriu: o servidor recusa no campo, e nem a linha nem a sessao mudam.
+  const outraData = new Date(Date.now() + 10 * 86_400_000).toISOString();
+  const recusado = await actions.saveWebinarDraft({ draft: { ...editor.draft, scheduledAt: outraData }, expectedUpdatedAt: (await linha()).updated_at, id: webinarId });
+  assert.equal(recusado.ok, false);
+  assert.match(recusado.fieldErrors?.scheduledAt?.[0] ?? "", /já aconteceu/);
+  const depois = unwrap(await db.from("webinars").select("scheduled_at").eq("id", webinarId).single(), "Lendo a data");
+  assert.equal(depois.scheduled_at, gravado.scheduled_at);
+
+  // Volta ao texto do teste: os proximos passos leem o mesmo webinario.
+  ok(await actions.saveWebinarDraft({ draft: editor.draft, expectedUpdatedAt: (await linha()).updated_at, id: webinarId }));
 });
 
 test("2. arquivar: sai da lista sem filtro e da area do aluno; fica no filtro Arquivado; nada se apaga; o arquivado nao se salva", async () => {

@@ -68,7 +68,7 @@ export const MEMBER_NAVIGATION_GROUPS: readonly MemberNavigationGroup[] = [
       { description: "Suas licenças do Bunker Members", key: "licenses", label: "Minhas licenças", href: "/minhas-licencas", seller: true },
       { description: "Cursos, módulos e aulas salvos", key: "favorites", label: "Favoritos", href: "/favoritos" },
       { description: "Arquivos de apoio das suas aulas", key: "materials", label: "Materiais", href: "/materiais" },
-      { description: "Lives ao vivo e gravadas da escola", feature: WEBINARS_FEATURE, key: "webinars", label: "Webinários", href: "/webinarios" }
+      { description: "Lives ao vivo e gravadas da escola", feature: WEBINARS_FEATURE, key: "webinars", label: "Lives", href: "/webinarios" }
     ],
     label: "Estudar"
   },
