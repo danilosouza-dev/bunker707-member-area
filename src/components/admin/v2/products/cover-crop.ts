@@ -6,7 +6,7 @@
 // o desenho no canvas fica em image-crop-dialog.tsx. As mesmas medidas valem no servidor
 // (IMAGE_UPLOAD_SPECS em src/server/catalog/webp.ts); o teste confere que as duas listas batem.
 
-export type ImageSlot = "cover" | "hero" | "heroNotebook" | "heroTablet" | "heroMobile" | "loginSide" | "loginBackground" | "notice";
+export type ImageSlot = "cover" | "hero" | "heroNotebook" | "heroTablet" | "heroMobile" | "lesson" | "loginSide" | "loginBackground" | "notice";
 
 export type CropSpec = {
   /** Nome no texto da tela ("capa", "imagem de destaque"). */
@@ -114,6 +114,19 @@ export const IMAGE_SPECS: Record<ImageSlot, CropSpec> = {
     outputHeight: 1500,
     outputWidth: 1200,
     ratioLabel: "4:5"
+  },
+  // Miniatura da aula (painel da aula > Conteúdo), 16:9 como o quadro do video. Minimo baixo: a
+  // miniatura que os provedores entregam costuma ter 640 px ou menos, e ela nunca e ampliada.
+  lesson: {
+    label: "miniatura da aula",
+    maxBytes: MAX_IMAGE_BYTES,
+    maxDataUrlLength: MAX_IMAGE_DATA_URL_LENGTH,
+    minHeight: 270,
+    minWidth: 480,
+    orientation: "landscape",
+    outputHeight: 720,
+    outputWidth: 1280,
+    ratioLabel: "16:9"
   },
   // Imagem dos avisos (Comunicacao: notificacao no sino e pop-up na home), 16:9 como a previa do aluno.
   notice: {

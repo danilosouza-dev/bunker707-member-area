@@ -346,7 +346,11 @@ export const setModuleCoverSchema = z.object({
   moduleId: catalogIdSchema
 });
 
-/** Painel da aula. `videoInput` = texto colado (null remove o video); `allowEmbedCode` = "Outro provedor". */
+/**
+ * Painel da aula. `videoInput` = texto colado (null remove o video); `allowEmbedCode` = "Outro provedor".
+ * `thumbnail` = miniatura propria (WebP 16:9 recortado no cliente ou link https); null = usar a do video
+ * (o servidor busca de novo no provedor).
+ */
 export const updateLessonSchema = z.object({
   allowEmbedCode: z.boolean().default(false),
   description: z.string().trim().max(5_000, "Use no máximo 5.000 caracteres.").optional(),
@@ -355,6 +359,7 @@ export const updateLessonSchema = z.object({
   id: catalogIdSchema,
   release: releasePhraseSchema.optional(),
   status: z.enum(["published", "draft"]).optional(),
+  thumbnail: imageInputSchema.nullable().optional(),
   title: structureTitleSchema.optional(),
   videoInput: z.string().trim().max(16_384).nullish()
 });

@@ -1160,8 +1160,10 @@ encerrado (pede confirmação). O automático nunca derruba quem chamou: a falha
 **A aula.** Uma por webinário (D109): o id é `lesson-replay-<id do webinário>`, então a chave primária de `lessons`
 impede a segunda. Nasce **publicada** (D110), no fim do módulo, com o título do card (vazio, o do webinário), a descrição
 do webinário, a duração da gravação no formato das outras aulas e o vídeo da Bunny no mesmo formato de quem cola o
-endereço do player no painel da aula (`{ assetId, provider: "bunny", url }`). Sem capa própria, como as outras aulas da
-Bunny. O catálogo é invalidado (`invalidateCatalog`: como rota no automático, como Server Action no botão) e a ação fica
+endereço do player no painel da aula (`{ assetId, provider: "bunny", url }`). Desde 12/12/2026 a aula nasce com a
+miniatura do vídeo: o servidor pede o endereço dela à API da Bunny e guarda uma cópia no nosso Storage
+(`providerThumbnailFor`, `docs/17` §1.6.4); se a Bunny não entregar, a aula nasce sem miniatura, como antes, e a equipe
+usa **Buscar a miniatura do vídeo** ou envia uma imagem no painel da aula. O catálogo é invalidado (`invalidateCatalog`: como rota no automático, como Server Action no botão) e a ação fica
 na auditoria (`webinar.replay_lesson_published`, com o modo, o produto, o módulo e a gravação; no automático sem autor).
 
 **O módulo (D111).** O escolhido na lista do card, se ainda é um módulo do produto. Sem escolha, o **último módulo** do

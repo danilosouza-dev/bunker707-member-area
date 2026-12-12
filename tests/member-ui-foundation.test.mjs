@@ -298,7 +298,8 @@ test("biblioteca do servidor: so conteudo com acesso, progresso do aluno e nenhu
   assert.match(section, /applyLessonProgress\(database, item\.id, getModulesForContent\(database, item\), userId\)/);
   assert.match(section, /function resolveMemberLibraryRelease\(/);
   // Aula bloqueada nao usa a thumbnail do video; nenhum campo de video sai na biblioteca.
-  assert.match(section, /lessonRelease\.isReleaseLocked\s*\?\s*lesson\.image \?\? ""\s*:\s*getVideoThumbnailUrl\(lesson\.video\)/);
+  // Liberada: a imagem que o produtor enviou para a aula vem antes da miniatura do video.
+  assert.match(section, /lessonRelease\.isReleaseLocked\s*\?\s*lesson\.image \?\? ""\s*:\s*getOwnLessonImage\(lesson\) \|\| getVideoThumbnailUrl\(lesson\.video\)/);
   assert.doesNotMatch(section, /\bvideo:/);
   assert.doesNotMatch(section, /video_config|embedCode|assetId/);
 });
