@@ -4,7 +4,7 @@ import { MemberPageHeaderSkeleton, MemberPosterGridSkeleton, MemberShellSkeleton
 // Esqueleto de Webinarios: cabecalho, o destaque da Proxima live e a grade dos seguintes.
 export default function Loading() {
   return (
-    <MemberShellSkeleton label="Carregando Webinários...">
+    <MemberShellSkeleton label="Carregando Lives...">
       <MemberPage width="default">
         <MemberPageHeaderSkeleton />
         <MemberSkeletonBlock className="mb-4 h-6 w-40" />

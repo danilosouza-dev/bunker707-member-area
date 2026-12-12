@@ -1,68 +1,84 @@
-import { pointerOutsideOfPreview } from "@atlaskit/pragmatic-drag-and-drop/element/pointer-outside-of-preview";
 import { setCustomNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview";
-import type { DragPreviewText } from "./tree-model";
+import { DRAG_PREVIEW_DROP_ATTRIBUTES, DRAG_PREVIEW_STRIP, dragPreviewOffset, type DragPointer } from "./tree-model";
 
-// Previa de arrastar da aba Conteudo: um cartao pequeno com o nome do que esta sendo movido, no lugar
-// da foto que o navegador tira do elemento.
+// Previa de arrastar da aba Conteudo: o que segue o mouse e a propria linha (a aula) ou o proprio
+// cabecalho (o modulo), do tamanho que tem na tela e presa no ponto em que foi pega, como nas fileiras
+// da Vitrine (pedido do produtor, 12/12/2026: "ele não visualiza o que a gente está arrastando em si").
 //
-// Por que nao a foto do navegador: o Chrome monta a imagem do arrasto com a caixa que envolve o
-// elemento E todos os descendentes dele. A caixa de selecao de cada aula (Checkbox do Base UI, sem
-// `name`) guarda um <input> invisivel com `position: fixed; top: 0; left: 0`, ou seja, um descendente
-// no canto de cima da janela. A caixa do modulo ia entao do canto da janela ate o fim do modulo, e o
-// Chrome pintava tudo o que ha nela: o produtor via uma copia da tela inteira seguindo o mouse
-// (12/12/2026). O cartao daqui nao depende do que existe dentro da linha.
+// Por que uma copia, e nao a foto que o navegador tira do elemento (o que a Vitrine usa): o Chrome
+// monta a imagem do arrasto com a caixa que envolve o elemento E todos os descendentes dele. A caixa de
+// selecao de cada aula (Checkbox do Base UI, sem `name`) guarda um <input> invisivel com
+// `position: fixed; top: 0; left: 0`, ou seja, um descendente no canto de cima da janela. A caixa do
+// modulo ia entao do canto da janela ate o fim do modulo, e o Chrome pintava tudo o que ha nela: o
+// produtor via uma copia da tela inteira seguindo o mouse. A copia daqui sai sem esses campos, entao a
+// imagem e so a linha.
 
 type ShowDragPreviewInput = {
+  /** Onde o mouse estava ao pegar: a copia nasce presa nesse ponto da linha. */
+  input: DragPointer;
   nativeSetDragImage: DataTransfer["setDragImage"] | null;
-  /** A linha arrastada: as cores e a fonte do admin sao lidas dela (o cartao nasce no <body>, fora do admin). */
+  /** O que aparece na previa: a linha da aula, ou o cabecalho do modulo (as aulas dele vao junto). */
   source: HTMLElement;
-  text: DragPreviewText;
 };
 
-/** Largura maxima do cartao: acima de 280 px o Windows desenha a previa quase transparente. */
-const PREVIEW_MAX_WIDTH = 260;
+/** A cor de fundo do cartao em que a linha esta (a linha em si e transparente). */
+function surfaceBehind(element: HTMLElement, fallback: string) {
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const color = window.getComputedStyle(node).backgroundColor;
 
-export function showContentDragPreview({ nativeSetDragImage, source, text }: ShowDragPreviewInput) {
+    if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+      return color;
+    }
+  }
+
+  return fallback;
+}
+
+export function showContentDragPreview({ input, nativeSetDragImage, source }: ShowDragPreviewInput) {
+  const sourceRect = source.getBoundingClientRect();
   const styles = window.getComputedStyle(source);
   const token = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
 
   setCustomNativeDragPreview({
-    getOffset: pointerOutsideOfPreview({ x: "12px", y: "8px" }),
+    getOffset: ({ container }) => {
+      const rect = container.getBoundingClientRect();
+
+      return dragPreviewOffset(input, sourceRect, { height: rect.height, width: rect.width });
+    },
     nativeSetDragImage,
     render: ({ container }) => {
-      const card = document.createElement("div");
-      const title = document.createElement("span");
-      const detail = document.createElement("span");
-      const ellipsis = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+      // A linha da aula e um <li>: a copia dela mora numa lista.
+      const card = document.createElement(source.tagName === "LI" ? "ul" : "div");
+      const copy = source.cloneNode(true) as HTMLElement;
 
+      for (const field of Array.from(copy.querySelectorAll(DRAG_PREVIEW_STRIP))) {
+        field.remove();
+      }
+
+      for (const node of [copy, ...Array.from(copy.querySelectorAll<HTMLElement>("*"))]) {
+        for (const attribute of DRAG_PREVIEW_DROP_ATTRIBUTES) {
+          node.removeAttribute(attribute);
+        }
+      }
+
+      // A copia ocupa o cartao inteiro: a borda de baixo da linha e a do cartao.
+      Object.assign(copy.style, { borderBottomWidth: "0", margin: "0", opacity: "1", width: "100%" });
       Object.assign(card.style, {
-        background: token("--surface-2", "#1c1c1e"),
+        background: surfaceBehind(source, token("--surface-1", "#161617")),
         border: `1px solid ${token("--border-strong", "#3a3a3c")}`,
         borderRadius: "8px",
         boxSizing: "border-box",
-        display: "flex",
-        flexDirection: "column",
+        color: styles.color,
         fontFamily: styles.fontFamily,
-        gap: "2px",
-        maxWidth: `${PREVIEW_MAX_WIDTH}px`,
-        padding: "8px 12px"
+        listStyle: "none",
+        margin: "0",
+        overflow: "hidden",
+        padding: "0",
+        width: `${Math.round(sourceRect.width)}px`
       });
-      Object.assign(title.style, {
-        ...ellipsis,
-        color: token("--text-primary", "#f5f5f7"),
-        fontSize: "13px",
-        fontWeight: "600",
-        lineHeight: "18px"
-      });
-      Object.assign(detail.style, {
-        ...ellipsis,
-        color: token("--text-secondary", "#a1a1a6"),
-        fontSize: "12px",
-        lineHeight: "16px"
-      });
-      title.textContent = text.title;
-      detail.textContent = text.detail;
-      card.append(title, detail);
+      card.setAttribute("aria-hidden", "true");
+      card.setAttribute("data-content-drag-preview", "");
+      card.append(copy);
       container.append(card);
     }
   });

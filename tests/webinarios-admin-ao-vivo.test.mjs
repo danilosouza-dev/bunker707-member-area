@@ -776,6 +776,36 @@ test("mudar a hora da Live ao vivo agendada (rescheduleSession e salvar o public
   assert.deepEqual(fetches, []);
 });
 
+test("salvar a Live ao vivo que ja aconteceu: a descricao e os dias do replay mudam; a data nova e recusada no campo e nada muda", async () => {
+  // Pedido do produtor (12/12/2026): depois da live, mudar os dias do replay na pagina inicial e os dados do webinario.
+  const comeco = new Date(Date.now() - 3 * DAY).toISOString();
+  const fim = new Date(Date.now() - 3 * DAY + 60 * MIN).toISOString();
+  const db = usar(bancoEmMemoria(cenario({ recorderStatus: "none", sessionStatus: "ended", situation: { ended_at: fim, scheduled_at: comeco, started_at: comeco } })));
+  db.tables.webinars[0].scheduled_at = comeco;
+
+  const data = await queries.getWebinarEditorData(WEBINAR);
+  assert.equal(data.situation, "ended");
+  assert.equal(data.draft.scheduledAt, comeco);
+
+  const salvo = ok(await actions.saveWebinarDraft({ draft: { ...data.draft, description: "Mudou depois da live.", replayDaysOnHome: 30 }, expectedUpdatedAt: data.updatedAt, id: WEBINAR }));
+  assert.equal(salvo.status, "published", "continua publicado");
+  assert.equal(db.tables.webinars[0].description, "Mudou depois da live.");
+  assert.equal(db.tables.webinars[0].replay_days_on_home, 30);
+  assert.equal(db.tables.webinar_sessions[0].status, "ended", "a sessao que aconteceu fica como estava");
+  assert.equal(db.tables.webinar_sessions[0].scheduled_at, comeco);
+  assert.equal(db.tables.webinar_sessions.length, 1, "nenhuma sessao nova");
+
+  const depois = await queries.getWebinarEditorData(WEBINAR);
+  assert.equal(depois.situation, "ended", "salvar nao reabre o webinario");
+  const outra = new Date(Date.now() + 5 * DAY).toISOString();
+  const recusado = await actions.saveWebinarDraft({ draft: { ...depois.draft, scheduledAt: outra }, expectedUpdatedAt: depois.updatedAt, id: WEBINAR });
+  assert.equal(recusado.ok, false);
+  assert.equal(recusado.fieldErrors?.scheduledAt?.[0], "A live já começou ou já aconteceu: a data não muda mais.");
+  assert.equal(db.tables.webinars[0].scheduled_at, comeco);
+  assert.equal(db.tables.webinar_sessions[0].scheduled_at, comeco);
+  assert.deepEqual(fetches, []);
+});
+
 /* ------------------------------------------------------------------------------------------------
  * O nome da sala nunca vai para a tela
  * ---------------------------------------------------------------------------------------------- */
@@ -917,6 +947,41 @@ test("editor (topo): a Live ao vivo agendada tem Abrir a sala para o console; em
 
   const noRoom = textOf(renderEditor(editorData(), { liveRoomReady: false }));
   assert.match(noRoom, /A sala ao vivo ainda não está configurada neste ambiente\./, "o aviso discreto no card Gravacao");
+});
+
+test("editor: a Live ao vivo encerrada continua editavel (titulo, capa, descricao, dias do replay, Salvar); so a data, a duracao e os cards da live ficam fechados", () => {
+  // Pedido do produtor (12/12/2026): depois da live, ele nao conseguia mudar os dias do replay nem nada do webinario.
+  const encerrada = editorData({ liveSession: { ...editorData().liveSession, endedAt: "2026-10-29T00:30:00.000Z", startedAt: "2026-10-28T23:00:00.000Z", status: "ended" }, situation: "ended" });
+  const markup = renderEditor(encerrada);
+  const campo = (html, id) => html.match(new RegExp(`<(?:input|textarea|button)\\b[^>]*\\sid="${id}"[^>]*>`))?.[0] ?? "";
+  const tag = (id) => campo(markup, id);
+  const fechado = (id) => tag(id).includes('disabled=""');
+
+  for (const aberto of ["webinar-title", "webinar-description", "webinar-showOnHome", "webinar-replayDaysOnHome"]) {
+    assert.notEqual(tag(aberto), "", `${aberto} esta na tela`);
+    assert.equal(fechado(aberto), false, `${aberto} aberto`);
+  }
+  assert.equal(fechado("webinar-durationMinutes"), true, "a duracao e da live que ja aconteceu");
+  assert.match(markup, /data-webinar-past-field=""[^>]*>A live já aconteceu: isto não muda mais\.</, "a frase embaixo da data");
+  assert.equal(Array.from(markup.matchAll(/data-webinar-past-card=""/g)).length, 4, "Vaga e lembretes, Sala, Qualidade e Gravação com a frase");
+  assert.match(textOf(markup), /Só valia para a live, que já aconteceu\./);
+  assert.match(textOf(markup), /A live já aconteceu: salvar muda a página, o card da página inicial e o replay\./);
+  assert.ok(Array.from(markup.matchAll(/<button[^>]*>(.*?)<\/button>/g)).some((match) => textOf(match[1]) === "Salvar"), "o Salvar da Revisao");
+  assert.ok(tagsWith(headerOf(markup), 'data-header-action="view_report"').some((found) => found.startsWith("<a")), "o Ver relatório continua no topo");
+
+  // No ar, cancelado e arquivado continuam fechados, sem o Salvar.
+  for (const situation of ["in_progress", "cancelled", "archived"]) {
+    const outro = renderEditor(editorData({ cancelledAt: situation === "cancelled" ? "2026-10-27T12:00:00.000Z" : null, situation, status: situation === "archived" ? "archived" : "published" }));
+    assert.match(campo(outro, "webinar-title"), /disabled=""/, situation);
+    assert.ok(!Array.from(outro.matchAll(/<button[^>]*>(.*?)<\/button>/g)).some((match) => textOf(match[1]) === "Salvar"), `${situation}: sem Salvar`);
+    assert.doesNotMatch(outro, /data-webinar-past-card/, situation);
+  }
+
+  // A agendada como sempre: tudo aberto, sem as frases da live que ja aconteceu.
+  const agendada = renderEditor(editorData());
+  assert.doesNotMatch(agendada, /data-webinar-past-(card|field)/);
+  assert.notEqual(campo(agendada, "webinar-durationMinutes"), "");
+  assert.doesNotMatch(campo(agendada, "webinar-durationMinutes"), /disabled=""/);
 });
 
 test("editor (topo): a Live gravada em andamento segue como na fase 2: Abrir o console no topo e Encerrar live no menu com confirmacao", () => {

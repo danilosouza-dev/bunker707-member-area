@@ -62,7 +62,7 @@ test("barra lateral: dez destinos reais, agrupados, sem item sem pagina", () => 
     "/perfil"
   ]);
   assert.ok(items.every((item) => item.href && item.label && item.description));
-  assert.equal(items.find((item) => item.key === "webinars")?.label, "Webinários");
+  assert.equal(items.find((item) => item.key === "webinars")?.label, "Lives");
   assert.deepEqual(items.filter((item) => item.seller).map((item) => item.key), ["licenses"]);
   assert.deepEqual(navigation.MEMBER_NAVIGATION_GROUPS.map((group) => group.label), ["Estudar", "Conta e ajuda"]);
   assert.deepEqual([...navigation.MEMBER_NEW_PAGE_PREFIXES], ["/minha-jornada", "/continue-assistindo", "/materiais", "/suporte", "/perfil", "/webinarios"]);

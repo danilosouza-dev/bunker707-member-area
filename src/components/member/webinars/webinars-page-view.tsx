@@ -110,7 +110,7 @@ export function WebinarsPageView({ accessPreviewMode, data }: { accessPreviewMod
 
   return (
     <MemberPage width="default">
-      <MemberPageHeader description={copy.subtitulo} eyebrow={{ icon: Radio, label: copy.lives }} title={copy.titulo} />
+      <MemberPageHeader description={copy.subtitulo} eyebrow={{ icon: Radio, label: copy.eyebrow }} title={copy.titulo} />
 
       {lists && !empty ? (
         <div className="grid gap-12">

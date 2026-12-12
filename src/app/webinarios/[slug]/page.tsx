@@ -25,7 +25,7 @@ import { requireFeaturePage } from "@/server/licensing/guards";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Webinário | Bunker707"
+  title: "Live | Bunker707"
 };
 
 type WebinarPageProps = {

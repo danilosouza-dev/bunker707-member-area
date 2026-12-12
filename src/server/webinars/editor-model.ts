@@ -545,6 +545,9 @@ export const WEBINAR_ADMIN_COPY = {
   review: {
     buttons: { publish: WEBINAR_COPY.admin.publicar, save: WEBINAR_COPY.admin.salvar, saveDraft: "Salvar rascunho" },
     missing: (items: readonly string[]) => `Para publicar, falta: ${items.join("; ")}`,
+    pastCard: "Só valia para a live, que já aconteceu.",
+    pastField: "A live já aconteceu: isto não muda mais.",
+    pastHint: "A live já aconteceu: salvar muda a página, o card da página inicial e o replay.",
     publishedHint: "Já publicado: salvar muda o que os alunos veem.",
     saveFirst: "Salve o rascunho primeiro: este card vale para um webinário já gravado.",
     shortcutHint: "Ctrl+Enter (⌘+Enter no Mac) salva o rascunho.",
@@ -1202,6 +1205,47 @@ export function webinarFailureTitle(input: { savedDraft: boolean; status: number
   }
 
   return input.savedDraft ? WEBINAR_ADMIN_COPY.failures.publishSaved : WEBINAR_ADMIN_COPY.failures.generic;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * O que o editor deixa mexer em cada situacao (docs/30 §2.3)
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * `all`: nada muda (no ar, cancelado ou arquivado). `past`: a Live ao vivo que ja aconteceu; a equipe continua
+ * mexendo no que vale para a pagina, o card da pagina inicial e o replay (titulo, capa, descricao, quem pode ver,
+ * Avisar, o destino do replay), e so o que valia para a live fica fechado. `none`: tudo aberto, tambem na Live
+ * gravada encerrada, que ganha sessoes novas pelo card Sessoes.
+ */
+export type WebinarEditLock = "all" | "none" | "past";
+
+export function webinarEditLock(situation: WebinarSituation | null, kind: WebinarKind): WebinarEditLock {
+  if (situation === "in_progress" || situation === "cancelled" || situation === "archived") {
+    return "all";
+  }
+
+  return situation === "ended" && kind === "live" ? "past" : "none";
+}
+
+/** Os cards que so valiam para a live que ja aconteceu: fechados na Live ao vivo encerrada. */
+export const WEBINAR_PAST_LOCKED_CARDS: readonly WebinarEditorCard[] = ["vagaLembretes", "sala", "qualidade", "gravacao"];
+
+/**
+ * A situacao que a tela mostra depois de salvar, sem reler a pagina: a mesma de antes, menos na Live gravada
+ * encerrada que ganhou uma hora marcada no futuro, que volta a ser Agendado.
+ */
+export function webinarSituationAfterSave(input: { draft: Pick<WebinarDraft, "kind" | "sessions">; now: number; previous: WebinarSituation | null; status: WebinarStatus }): WebinarSituation {
+  if (input.status === "draft") {
+    return "draft";
+  }
+  if (!input.previous || input.previous === "draft") {
+    return "scheduled";
+  }
+  if (input.previous === "ended" && input.draft.kind === "simulated" && input.draft.sessions.some((session) => Date.parse(session.scheduledAt) > input.now)) {
+    return "scheduled";
+  }
+
+  return input.previous;
 }
 
 /* ------------------------------------------------------------------------------------------------

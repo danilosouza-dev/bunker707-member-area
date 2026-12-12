@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import "./support/resolve-extensionless-ts.mjs";
 
@@ -253,6 +254,55 @@ test("cards por tipo: Sessoes so na Live gravada, Gravacao so na Live ao vivo; c
   // Fase 4e: o "Comeca quando voce entra" mora no card Sessoes (os erros dele levam para la).
   assert.equal(vm.webinarCardOfField("jit.settings.endHour"), "sessoes");
   assert.equal(vm.webinarCardTitle("sessoes").title, "Sessões");
+});
+
+test("o que o editor deixa mexer: no ar, cancelado e arquivado, nada; a Live ao vivo que ja aconteceu fecha so o que valia para a live", () => {
+  // Pedido do produtor (12/12/2026): "Eu sou o admin, não consigo fazer nada depois que a live já aconteceu."
+  for (const kind of ["live", "simulated"]) {
+    assert.equal(vm.webinarEditLock(null, kind), "none", "rascunho novo");
+    assert.equal(vm.webinarEditLock("draft", kind), "none");
+    assert.equal(vm.webinarEditLock("scheduled", kind), "none");
+    assert.equal(vm.webinarEditLock("in_progress", kind), "all");
+    assert.equal(vm.webinarEditLock("cancelled", kind), "all");
+    assert.equal(vm.webinarEditLock("archived", kind), "all");
+  }
+  assert.equal(vm.webinarEditLock("ended", "live"), "past", "titulo, capa, quem pode ver, Avisar e o destino do replay continuam abertos");
+  assert.equal(vm.webinarEditLock("ended", "simulated"), "none", "a Live gravada encerrada ganha sessoes novas");
+  assert.deepEqual([...vm.WEBINAR_PAST_LOCKED_CARDS], ["vagaLembretes", "sala", "qualidade", "gravacao"]);
+  // O que fica aberto de proposito: os dias do replay na pagina inicial (Avisar), quem pode ver e o destino do replay.
+  for (const aberto of ["dados", "quemPode", "avisar", "replayAula"]) {
+    assert.equal(vm.WEBINAR_PAST_LOCKED_CARDS.includes(aberto), false, aberto);
+  }
+
+  const editor = readFileSync(new URL("../src/components/admin/v2/communication/webinars/webinar-editor.tsx", import.meta.url), "utf8");
+  assert.match(editor, /const editLock = webinarEditLock\(situation, saved\.kind\);\s+const readOnly = editLock === "all";\s+const past = editLock === "past";/);
+  assert.doesNotMatch(editor, /READ_ONLY_SITUATIONS/);
+  assert.match(editor, /<DateTimeField\s+disabled=\{disabled \|\| past\}/, "a data da live fecha");
+  assert.match(editor, /disabled=\{disabled \|\| past\}\s+id="webinar-durationMinutes"/, "a duracao fecha");
+  for (const card of ["RegistrationCard", "RoomCard", "QualityCard", "RecordingCard"]) {
+    assert.match(editor, new RegExp(`<${card} \\{\\.\\.\\.pastCardProps\\}`), card);
+  }
+  for (const card of ["AccessCard", "NotifyCard", "ReplayLessonCard"]) {
+    assert.match(editor, new RegExp(`<${card}\\s+\\{\\.\\.\\.cardProps\\}`), card);
+  }
+
+  // O servidor recusa a data nova de uma live que ja abriu (a tela de antes aberta, ou um pedido a mao).
+  const actions = readFileSync(new URL("../src/server/webinars/actions.ts", import.meta.url), "utf8");
+  assert.match(actions, /if \(liveNow && liveNow\.status !== "scheduled" && !sameDate\) \{\s+throw new WebinarFieldError\("scheduledAt", LIVE_DATE_LOCKED_MESSAGE\);/);
+});
+
+test("situacao depois de salvar: a mesma de antes; a Live gravada encerrada com hora nova no futuro volta a Agendado", () => {
+  const now = Date.parse("2026-12-12T12:00:00.000Z");
+  const futura = { lateJoinMinutes: null, scheduledAt: "2026-12-20T23:00:00.000Z" };
+  const passada = { lateJoinMinutes: null, scheduledAt: "2026-12-01T23:00:00.000Z" };
+  const depois = (input) => vm.webinarSituationAfterSave({ now, ...input });
+
+  assert.equal(depois({ draft: { kind: "live", sessions: [] }, previous: null, status: "draft" }), "draft");
+  assert.equal(depois({ draft: { kind: "live", sessions: [] }, previous: "draft", status: "published" }), "scheduled");
+  assert.equal(depois({ draft: { kind: "live", sessions: [] }, previous: "scheduled", status: "published" }), "scheduled");
+  assert.equal(depois({ draft: { kind: "live", sessions: [] }, previous: "ended", status: "published" }), "ended", "a Live ao vivo encerrada continua encerrada");
+  assert.equal(depois({ draft: { kind: "simulated", sessions: [passada] }, previous: "ended", status: "published" }), "ended");
+  assert.equal(depois({ draft: { kind: "simulated", sessions: [passada, futura] }, previous: "ended", status: "published" }), "scheduled");
 });
 
 test("erros: zod e fieldErrors viram a primeira frase por campo, sem o 'draft.' do schema de salvar; segmento por regra", () => {

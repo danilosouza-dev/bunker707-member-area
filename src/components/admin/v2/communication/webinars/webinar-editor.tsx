@@ -37,6 +37,8 @@ import {
   webinarPublishProblems,
   webinarReviewSentence,
   webinarScreenProblems,
+  webinarEditLock,
+  webinarSituationAfterSave,
   webinarSituationLabel,
   webinarSituationTone,
   type WebinarEditorCard,
@@ -123,7 +125,6 @@ const DEVICE_OPTIONS: readonly { label: string; value: PreviewDevice }[] = [
 ];
 
 const COUNT_DEBOUNCE_MS = 500;
-const READ_ONLY_SITUATIONS: readonly WebinarSituation[] = ["in_progress", "ended", "cancelled", "archived"];
 
 function scrollBehavior(): ScrollBehavior {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -155,14 +156,6 @@ function focusFirstError(errors: WebinarFieldErrors) {
 
     return;
   }
-}
-
-function situationAfterSave(status: WebinarStatus, previous: WebinarSituation | null): WebinarSituation {
-  if (status === "draft") {
-    return "draft";
-  }
-
-  return previous && previous !== "draft" ? previous : "scheduled";
 }
 
 function versionOf(initial: WebinarEditorData): SavedVersion {
@@ -214,7 +207,11 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
   const status = savedVersion?.status ?? null;
   const situation = savedVersion?.situation ?? null;
   const kindLocked = isWebinarKindLocked(status);
-  const readOnly = situation !== null && READ_ONLY_SITUATIONS.includes(situation);
+  // O que a situacao deixa mexer (editor-model.webinarEditLock): no ar, cancelado e arquivado, nada; a Live ao vivo que
+  // ja aconteceu fecha so o que valia para a live (`past`); o resto continua aberto, com o Salvar.
+  const editLock = webinarEditLock(situation, saved.kind);
+  const readOnly = editLock === "all";
+  const past = editLock === "past";
   // O arquivado fica so de leitura em tudo, inclusive nos cards com o proprio Salvar (o servidor recusa, docs/30 §2.3);
   // o cancelado pela hora em que foi cancelado (a situacao do arquivado e Arquivado, nunca Cancelado).
   const archived = status === "archived";
@@ -398,7 +395,7 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
     const version: SavedVersion = {
       id: result.data.id,
       registeredCount: savedVersion?.registeredCount ?? 0,
-      situation: situationAfterSave(result.data.status, situation),
+      situation: webinarSituationAfterSave({ draft: payload, now: Date.now(), previous: situation, status: result.data.status }),
       slug: result.data.slug,
       status: result.data.status,
       updatedAt: result.data.updatedAt
@@ -588,6 +585,13 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
   }
 
   const cardProps = { disabled, draft, errorFor, now, onBlur: touch, onChange: change };
+  // A Live ao vivo que ja aconteceu: os cards que so valiam para a live ficam fechados, com a frase que diz por que.
+  const pastCardProps = { ...cardProps, disabled: disabled || past };
+  const pastNote = past ? (
+    <p className="text-[13px] leading-5 text-[var(--text-secondary)]" data-webinar-past-card="" role="note">
+      {WEBINAR_ADMIN_COPY.review.pastCard}
+    </p>
+  ) : null;
 
   function renderCard(card: WebinarEditorCard): ReactNode {
     const meta = webinarCardTitle(card, draft.kind);
@@ -706,7 +710,7 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
 
               {draft.kind === "live" ? (
                 <DateTimeField
-                  disabled={disabled}
+                  disabled={disabled || past}
                   error={errorFor("scheduledAt")}
                   idPrefix="webinar-scheduledAt"
                   key={`scheduledAt-${resetKey}`}
@@ -718,13 +722,18 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
                   value={draft.scheduledAt ?? ""}
                 />
               ) : null}
+              {draft.kind === "live" && past ? (
+                <p className="-mt-2 text-xs leading-5 text-[var(--text-secondary)]" data-webinar-past-field="">
+                  {WEBINAR_ADMIN_COPY.review.pastField}
+                </p>
+              ) : null}
 
               <AdminField error={errorFor("durationMinutes")} id="webinar-durationMinutes" label={WEBINAR_ADMIN_COPY.fields.duration}>
                 <input
                   aria-describedby={fieldDescribedBy("webinar-durationMinutes", { error: errorFor("durationMinutes") })}
                   aria-invalid={errorFor("durationMinutes") ? true : undefined}
                   className={cn(adminInputClass, "w-36")}
-                  disabled={disabled}
+                  disabled={disabled || past}
                   id="webinar-durationMinutes"
                   inputMode="numeric"
                   max={WEBINAR_EDITOR_LIMITS.durationMax}
@@ -873,7 +882,8 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
       case "vagaLembretes":
         return (
           <SectionCard description={meta.description} key={card} title={meta.title} titleId={titleId}>
-            <RegistrationCard {...cardProps} />
+            {pastNote}
+            <RegistrationCard {...pastCardProps} />
           </SectionCard>
         );
       case "avisar":
@@ -885,19 +895,22 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
       case "sala":
         return (
           <SectionCard description={meta.description} key={card} title={meta.title} titleId={titleId}>
-            <RoomCard {...cardProps} />
+            {pastNote}
+            <RoomCard {...pastCardProps} />
           </SectionCard>
         );
       case "qualidade":
         return (
           <SectionCard description={meta.description} key={card} title={meta.title} titleId={titleId}>
-            <QualityCard {...cardProps} />
+            {pastNote}
+            <QualityCard {...pastCardProps} />
           </SectionCard>
         );
       case "gravacao":
         return (
           <SectionCard description={meta.description} key={card} title={meta.title} titleId={titleId}>
-            <RecordingCard {...cardProps} liveRoomReady={liveRoomReady} liveSession={initial?.liveSession ?? null} permissions={permissions} webinarId={savedVersion?.id ?? null} />
+            {pastNote}
+            <RecordingCard {...pastCardProps} liveRoomReady={liveRoomReady} liveSession={initial?.liveSession ?? null} permissions={permissions} webinarId={savedVersion?.id ?? null} />
           </SectionCard>
         );
       case "replayAula":
@@ -913,7 +926,9 @@ export function WebinarEditor({ defaultKind, initial, liveRoomReady, now, option
               <p aria-live="polite" className="text-sm leading-6 text-[var(--text-primary)]">
                 {reviewSentence}
               </p>
-              {savedVersion?.status === "published" && !readOnly ? <p className="text-[13px] leading-5 text-[var(--text-secondary)]">{WEBINAR_ADMIN_COPY.review.publishedHint}</p> : null}
+              {savedVersion?.status === "published" && !readOnly ? (
+                <p className="text-[13px] leading-5 text-[var(--text-secondary)]">{past ? WEBINAR_ADMIN_COPY.review.pastHint : WEBINAR_ADMIN_COPY.review.publishedHint}</p>
+              ) : null}
               {cancelled && initial?.cancelReason ? <p className="text-[13px] leading-5 text-[var(--text-secondary)]">Motivo: {initial.cancelReason}</p> : null}
               {reviewButtons}
               {!readOnly ? <p className="text-xs leading-5 text-[var(--text-tertiary)]">{WEBINAR_ADMIN_COPY.review.shortcutHint}</p> : null}

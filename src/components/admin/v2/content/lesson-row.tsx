@@ -39,7 +39,7 @@ import {
 import { isLessonDragData } from "./dnd";
 import { showContentDragPreview } from "./drag-preview";
 import { useContentTreeActions } from "./tree-context";
-import { lessonDragPreviewText, type TreeLesson } from "./tree-model";
+import type { TreeLesson } from "./tree-model";
 
 // Linha de aula da arvore (docs/17 §1.6.3, shot 07): alca, selecao, numero, nome, provedor, duracao,
 // situacao e menu. 48 px de altura; no celular vira nome + chip, com provedor e duracao embaixo.
@@ -75,6 +75,7 @@ export function DropLine({ edge, inset = "inset-x-2" }: { edge: Edge; inset?: st
         inset,
         edge === "top" ? "-top-px" : "-bottom-px"
       )}
+      data-drop-line=""
     />
   );
 }
@@ -99,13 +100,6 @@ export const LessonRow = memo(function LessonRow({
   const [dragging, setDragging] = useState(false);
   const canEdit = actions.canWrite && !lesson.pending;
   const lessonId = lesson.id;
-  // O texto da previa de arrastar, lido na hora do arrasto (o efeito abaixo nao remonta a cada rename).
-  const previewText = useRef(lessonDragPreviewText(lesson));
-
-  useEffect(() => {
-    previewText.current = lessonDragPreviewText(lesson);
-  }, [lesson]);
-
   useEffect(() => {
     const row = rowRef.current;
     const grip = gripRef.current;
@@ -120,8 +114,9 @@ export const LessonRow = memo(function LessonRow({
         element: row,
         getInitialData: () => ({ kind: "content-lesson", lessonId, moduleId }),
         onDragStart: () => setDragging(true),
-        onGenerateDragPreview: ({ nativeSetDragImage }) =>
-          showContentDragPreview({ nativeSetDragImage, source: row, text: previewText.current }),
+        // A previa e a propria linha da aula, como ela esta na tela.
+        onGenerateDragPreview: ({ location, nativeSetDragImage }) =>
+          showContentDragPreview({ input: location.current.input, nativeSetDragImage, source: row }),
         onDrop: () => setDragging(false)
       }),
       // A propria linha tambem e alvo (sem linha de soltura): soltar a aula onde ela estava nao a
