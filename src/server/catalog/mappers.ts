@@ -327,7 +327,13 @@ export function videoInputOf(config: unknown) {
   return video.url ?? "";
 }
 
-/** Miniatura da aula: a gravada, senao a do YouTube; os demais provedores ficam sem. */
+/**
+ * Pasta do Storage onde o servidor guarda a copia da miniatura que veio do provedor (hoje, a da Bunny).
+ * O nome da pasta e o que separa a miniatura "do vídeo" da imagem que o produtor enviou.
+ */
+export const LESSON_VIDEO_THUMBNAIL_FOLDER = "lesson-video-thumbnails";
+
+/** Miniatura da aula: a gravada (a do produtor, ou a copia da do provedor), senao a do YouTube. */
 export function lessonThumbnailOf(image: string | null | undefined, config: unknown) {
   const stored = image?.trim();
 
@@ -350,12 +356,22 @@ export function lessonThumbnailOf(image: string | null | undefined, config: unkn
 
 /**
  * Ao trocar o video da aula, a miniatura acompanha quando nao ha imagem ou quando ela veio do provedor
- * (YouTube ou Vimeo); uma imagem enviada pelo produtor no admin antigo nunca e sobrescrita.
+ * (endereco do YouTube ou do Vimeo, ou a nossa copia da miniatura da Bunny); a imagem que o produtor
+ * enviou nunca e sobrescrita.
  */
 export function shouldRefreshLessonThumbnail(image: string | null | undefined) {
   const value = image?.trim();
 
-  return !value || /^https:\/\/(?:i\.ytimg\.com|i\.vimeocdn\.com)\//i.test(value);
+  return (
+    !value
+    || /^https:\/\/(?:i\.ytimg\.com|i\.vimeocdn\.com)\//i.test(value)
+    || value.includes(`/${LESSON_VIDEO_THUMBNAIL_FOLDER}/`)
+  );
+}
+
+/** A aula tem uma imagem que o produtor enviou (ou colou o link), e nao a miniatura do video. */
+export function lessonHasOwnThumbnail(image: string | null | undefined) {
+  return /^https:\/\//i.test(image?.trim() ?? "") && !shouldRefreshLessonThumbnail(image);
 }
 
 /* ------------------------------------------------------------------------------------------------

@@ -169,6 +169,11 @@ test("servidor: estado por aluno em todas as telas, pr√©via sem data e nenhum v√
   assert.match(section, /if \(videoMode === "keep_released" && isReleased\) \{\s*return lessonWithState;\s*\}/);
   assert.match(section, /const \{ video, \.\.\.lessonWithoutVideo \} = lessonWithState;/);
   assert.match(section, /const thumbnail = isReleased \? getVideoThumbnailUrl\(video\) : "";/);
+  // A imagem que o produtor enviou para a aula vem antes da miniatura do video; endereco do YouTube ou do Vimeo
+  // gravado na aula nao conta como imagem propria (segue a regra da miniatura do video).
+  assert.match(section, /image: getOwnLessonImage\(lesson\) \|\| thumbnail \|\| lesson\.image/);
+  assert.match(store, /function getOwnLessonImage\(lesson: \{ image\?: string \| null \}\) \{[\s\S]*?\(\?:ytimg\\\.com\|vimeocdn\\\.com\)[\s\S]*?\? image : "";/);
+  assert.match(store, /watchState\.resumeFrameUrl \|\| getOwnLessonImage\(lesson\) \|\| getVideoThumbnailUrl\(lesson\.video\) \|\| lesson\.image \|\| courseModule\.image/);
   assert.match(section, /states\.content\.status === "released" &&/);
 
   const lessonPage = store.slice(store.indexOf("export async function getLessonPageData"), store.indexOf("export async function getAdminDashboardData"));

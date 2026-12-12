@@ -265,6 +265,7 @@ function editorLesson(extra = {}) {
     ...lesson("a", "m1"),
     description: "",
     durationLabel: "12:40",
+    thumbnailOwn: false,
     thumbnailUrl: null,
     videoConfig: { assetId: "dQw4w9WgXcQ", provider: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
     videoInput: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -290,6 +291,48 @@ test("painel da aula manda so o que mudou e video vazio remove o video", () => {
   });
 
   assert.equal(draftModel.draftFromLesson(editorLesson({ videoConfig: { provider: "embed_code", url: "https://x.example/e" } })).allowEmbedCode, true);
+});
+
+test("miniatura da aula: so a imagem do produtor entra no rascunho; tirar volta para a do video", () => {
+  const fromVideo = draftModel.draftFromLesson(editorLesson({ thumbnailUrl: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg" }));
+  assert.equal(fromVideo.thumbnail, null, "a miniatura que veio do video nao e imagem propria");
+
+  const picked = { ...fromVideo, thumbnail: "data:image/webp;base64,AAAA" };
+  assert.deepEqual(draftModel.changedFields(fromVideo, picked), ["thumbnail"]);
+  assert.deepEqual(draftModel.buildLessonUpdate({ baseline: fromVideo, draft: picked, expectedUpdatedAt: NOW, id: "a" }), {
+    allowEmbedCode: false,
+    expectedUpdatedAt: NOW,
+    id: "a",
+    thumbnail: "data:image/webp;base64,AAAA"
+  });
+
+  const own = draftModel.draftFromLesson(editorLesson({ thumbnailOwn: true, thumbnailUrl: "https://cdn.exemplo.com/aula.webp" }));
+  assert.equal(own.thumbnail, "https://cdn.exemplo.com/aula.webp");
+  assert.equal(draftModel.isDraftDirty(own, { ...own }), false, "abrir a aula com imagem propria nao suja o painel");
+  assert.equal(
+    draftModel.buildLessonUpdate({ baseline: own, draft: { ...own, thumbnail: null }, expectedUpdatedAt: NOW, id: "a" }).thumbnail,
+    null,
+    "Remover manda null: o servidor volta para a miniatura do video"
+  );
+
+  // A copia da miniatura da Bunny chega do servidor enquanto o produtor digita: entra sem apagar o texto.
+  const typed = { ...fromVideo, description: "Texto novo" };
+  const rebased = draftModel.rebaseDraft(fromVideo, own, typed);
+  assert.equal(rebased.thumbnail, "https://cdn.exemplo.com/aula.webp");
+  assert.equal(rebased.description, "Texto novo");
+});
+
+test("previa de arrastar: o nome do que esta sendo movido, nunca a linha inteira", () => {
+  assert.deepEqual(tree.moduleDragPreviewText({ lessons: [lesson("a", "m1")], position: 1, title: "2026 - Novembro" }), {
+    detail: "1 aula",
+    title: "Módulo 1 · 2026 - Novembro"
+  });
+  assert.equal(tree.moduleDragPreviewText({ lessons: [lesson("a", "m1"), lesson("b", "m1")], position: 2, title: "X" }).detail, "2 aulas");
+  assert.equal(tree.moduleDragPreviewText({ lessons: [], position: 3, title: "Vazio" }).detail, "Sem aulas");
+  assert.deepEqual(tree.lessonDragPreviewText({ position: 4, title: "12/09 - Criando landing page" }), {
+    detail: "Aula 4",
+    title: "12/09 - Criando landing page"
+  });
 });
 
 test("leitura nova do servidor nao apaga o que o produtor esta digitando", () => {

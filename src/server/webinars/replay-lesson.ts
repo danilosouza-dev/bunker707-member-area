@@ -11,6 +11,7 @@ import "server-only";
 
 import { invalidateCatalog } from "@/server/catalog/cache";
 import { recordAudit } from "../audit/log";
+import { providerThumbnailFor } from "../catalog/lesson-thumbnail";
 import { formatFromKind, makeCatalogId, MAX_LESSONS_PER_MODULE } from "../catalog/model";
 import { lessonCountLabel, moduleEyebrow } from "../catalog/rules";
 import { fetchModulesFor, fetchProductRow, refreshModuleMeta } from "../catalog/store";
@@ -152,7 +153,9 @@ export async function publishReplayLesson(
     const { error } = await db.from("lessons").update({ ...fields, deleted_at: null, deleted_by: null }).eq("id", lessonId).eq("status", "deleted");
     assertNoDbError(error, "Webinarios: devolver a aula do replay");
   } else {
-    const { error } = await db.from("lessons").insert({ ...fields, completed: false, id: lessonId, image: null, release_rule: null });
+    // A miniatura do video na Bunny, copiada para o nosso Storage (nulo quando nao da: a aula nasce sem, como antes).
+    const image = await providerThumbnailFor(video).catch(() => null);
+    const { error } = await db.from("lessons").insert({ ...fields, completed: false, id: lessonId, image, release_rule: null });
 
     // Dois pedidos ao mesmo tempo (o tick e o botao): a chave primaria deixa um so criar; o outro ve a aula pronta.
     if (error?.code === "23505") {

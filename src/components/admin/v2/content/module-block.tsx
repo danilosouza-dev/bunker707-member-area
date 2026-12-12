@@ -18,10 +18,11 @@ import { cn } from "@/lib/utils";
 import { adminCard, adminTransition } from "../styles";
 import { pluralize, rowIconButtonClass, rowMenuContentClass, rowMenuDangerItemClass, rowMenuItemClass } from "./content-ui";
 import { isLessonDragData, isModuleDragData } from "./dnd";
+import { showContentDragPreview } from "./drag-preview";
 import { AddLessonButton, AddLessonInput } from "./inline-creators";
 import { DropLine, LessonRow } from "./lesson-row";
 import { useContentTreeActions } from "./tree-context";
-import type { TreeModule } from "./tree-model";
+import { moduleDragPreviewText, type TreeModule } from "./tree-model";
 
 // Bloco de um modulo (docs/17 §1.6.3): cabecalho com alca, miniatura da capa (9:13, abre o painel da
 // capa), "Módulo N ·" + nome editavel no lugar, frase de liberacao, contagem e menu; depois as aulas e
@@ -170,6 +171,12 @@ export const ModuleBlock = memo(function ModuleBlock({
   // Referencia estavel do modulo para o campo "+ Adicionar aula": a chave provisoria de quando foi
   // criado (o id definitivo pode chegar enquanto o produtor digita).
   const moduleRef = module.clientKey ?? module.id;
+  // O texto da previa de arrastar, lido na hora do arrasto (o efeito abaixo nao remonta a cada rename).
+  const previewText = useRef(moduleDragPreviewText(module));
+
+  useEffect(() => {
+    previewText.current = moduleDragPreviewText(module);
+  }, [module]);
 
   useEffect(() => {
     const section = sectionRef.current;
@@ -186,6 +193,8 @@ export const ModuleBlock = memo(function ModuleBlock({
         element: section,
         getInitialData: () => ({ kind: "content-module", moduleId }),
         onDragStart: () => setDragging(true),
+        onGenerateDragPreview: ({ nativeSetDragImage }) =>
+          showContentDragPreview({ nativeSetDragImage, source: section, text: previewText.current }),
         onDrop: () => setDragging(false)
       }),
       dropTargetForElements({

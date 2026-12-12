@@ -2,7 +2,7 @@
 
 import { CircleCheck, Code2, Info, Link2, LoaderCircle, PlayCircle, TriangleAlert } from "lucide-react";
 import Image from "next/image";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { canOptimizeImageSrc } from "@/lib/image-hosts";
 import { cn } from "@/lib/utils";
@@ -56,7 +56,10 @@ export function LessonVideoField({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const trimmed = value.trim();
   const detection = trimmed ? detectLessonVideo(trimmed, { allowEmbedCode }) : null;
-  const thumbnailUrl = preview?.thumbnailUrl ?? (trimmed === savedVideoInput.trim() ? savedThumbnailUrl : null);
+  // Miniatura que nao abriu (o provedor recusou o pedido do navegador): volta o icone, nunca a imagem quebrada.
+  const [brokenThumbnailUrl, setBrokenThumbnailUrl] = useState<string | null>(null);
+  const knownThumbnailUrl = preview?.thumbnailUrl ?? (trimmed === savedVideoInput.trim() ? savedThumbnailUrl : null);
+  const thumbnailUrl = knownThumbnailUrl === brokenThumbnailUrl ? null : knownThumbnailUrl;
   const hint = allowEmbedCode
     ? "Cole o código <iframe> que o provedor oferece. Só endereços https funcionam."
     : "YouTube, Vimeo, Bunny, Mux ou arquivo .mp4/.m3u8. Título, miniatura e duração vêm junto quando o provedor informa.";
@@ -118,6 +121,7 @@ export function LessonVideoField({
                   alt=""
                   className="object-cover"
                   fill
+                  onError={() => setBrokenThumbnailUrl(thumbnailUrl)}
                   sizes="64px"
                   src={thumbnailUrl}
                   unoptimized={!canOptimizeImageSrc(thumbnailUrl)}
@@ -139,7 +143,7 @@ export function LessonVideoField({
                     Lendo título e duração…
                   </span>
                 ) : (
-                  [durationLabel.trim() || "Duração não informada", thumbnailUrl ? "miniatura do provedor" : null]
+                  [durationLabel.trim() || "Duração não informada", thumbnailUrl ? "com miniatura" : null]
                     .filter(Boolean)
                     .join(" · ")
                 )}

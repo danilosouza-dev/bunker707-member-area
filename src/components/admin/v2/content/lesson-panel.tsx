@@ -12,6 +12,7 @@ import { studentPreviewBlockedReason } from "@/server/catalog/model";
 import type { LessonEditorData, LessonNode, UpdateLessonInput, VideoPreview } from "@/server/catalog/types";
 import { ErrorBanner } from "../error-banner";
 import { AdminField, adminInputClass, adminTextareaClass, fieldDescribedBy } from "../form";
+import { ImageField } from "../products/image-field";
 import { ReleasePhraseField } from "../release-phrase-field";
 import { AdminSheet, AdminSheetSection } from "../sheet";
 import { StudentPreviewButton } from "../student-preview-button";
@@ -27,7 +28,7 @@ import {
   type LessonDraft
 } from "./lesson-draft";
 import { LessonTranscriptSection } from "./lesson-transcript";
-import { LessonVideoField } from "./lesson-video-field";
+import { LessonVideoField, smallButtonClass } from "./lesson-video-field";
 import type { TreeLesson } from "./tree-model";
 
 // Painel da aula (docs/17 §1.6.4, shot 07): sobrepoe a arvore com scrim (AdminSheet), cabecalho com a
@@ -36,7 +37,7 @@ import type { TreeLesson } from "./tree-model";
 // Fechar ou trocar de aula com alteracao nao salva transforma o rodape na pergunta (nunca
 // window.confirm).
 
-type FieldKey = "description" | "durationLabel" | "release" | "title" | "videoInput";
+type FieldKey = "description" | "durationLabel" | "release" | "thumbnail" | "title" | "videoInput";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 type Session = {
@@ -139,7 +140,7 @@ function fieldErrorsFrom(result: ActionResult<unknown>): FieldErrors {
   for (const [path, messages] of Object.entries(result.fieldErrors)) {
     const key = path.split(".")[0] as FieldKey;
 
-    if (["description", "durationLabel", "release", "title", "videoInput"].includes(key) && messages[0]) {
+    if (["description", "durationLabel", "release", "thumbnail", "title", "videoInput"].includes(key) && messages[0]) {
       errors[key] = messages[0];
     }
   }
@@ -173,6 +174,8 @@ export function LessonPanel({
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const [preview, setPreview] = useState<{ data: VideoPreview; input: string } | null>(null);
   const [previewingInput, setPreviewingInput] = useState<string | null>(null);
+  // Aula em que "Buscar a miniatura do vídeo" ja rodou: se a leitura nova vier sem miniatura, o painel diz.
+  const [thumbnailSearchedFor, setThumbnailSearchedFor] = useState<string | null>(null);
 
   // Sessao do formulario acompanha a aula aberta e as leituras novas do servidor (ajuste durante o
   // render, sem efeito: trocar de aula zera o formulario na mesma pintura).
@@ -390,6 +393,11 @@ export function LessonPanel({
       );
       adminToast.success("Aula salva");
 
+      // A miniatura gravada (a enviada, ou a que o servidor buscou no video novo) so vem na leitura da aula.
+      if (sent.thumbnail !== sentBaseline.thumbnail || sent.videoInput.trim() !== sentBaseline.videoInput.trim()) {
+        onReload();
+      }
+
       if (after) {
         leave(after);
       }
@@ -407,6 +415,30 @@ export function LessonPanel({
     }
 
     setFailure({ message: result.error, reload: result.status === 409 || result.status === 404 });
+  }
+
+  /** "Buscar a miniatura do vídeo": o servidor pede a miniatura ao provedor e grava na hora, sem mexer no rascunho. */
+  async function fetchVideoThumbnail() {
+    if (!active || saving || !canWrite) {
+      return;
+    }
+
+    const sentId = active.lessonId;
+
+    setSaving(true);
+    setFailure(null);
+    const result = await saveLesson(sentId, active.knownUpdatedAt, (expectedUpdatedAt) => ({ expectedUpdatedAt, id: sentId, thumbnail: null }));
+    setSaving(false);
+
+    if (!result.ok) {
+      setFailure({ message: result.error, reload: result.status === 409 || result.status === 404 });
+
+      return;
+    }
+
+    setSession((current) => (current && current.lessonId === sentId ? { ...current, knownUpdatedAt: result.data.updatedAt } : current));
+    setThumbnailSearchedFor(sentId);
+    onReload();
   }
 
   function requestLeave(action: PendingLeave) {
@@ -431,9 +463,24 @@ export function LessonPanel({
     duration: `${baseId}-duration`,
     publish: `${baseId}-publish`,
     release: `${baseId}-release`,
+    thumbnail: `${baseId}-thumbnail`,
     title: `${baseId}-title`,
     video: `${baseId}-video`
   };
+
+  // Miniatura: a imagem propria fica no rascunho; sem ela, vale a do video ja salvo (quando ha).
+  const videoUnchanged = videoInput === baselineVideoInput;
+  const videoThumbnailUrl = editorMatches && !editor.lesson.thumbnailOwn && videoUnchanged ? editor.lesson.thumbnailUrl : null;
+  const canFetchVideoThumbnail = canWrite && videoUnchanged && (savedProvider === "bunny" || savedProvider === "vimeo");
+  const thumbnailHint = !active || active.draft.thumbnail !== null
+    ? null
+    : active.baseline.thumbnail !== null
+      ? "Ao salvar, a aula volta a usar a miniatura do vídeo."
+      : videoThumbnailUrl
+        ? "Sem imagem própria, a aula usa a miniatura do vídeo."
+        : thumbnailSearchedFor === active.lessonId && videoUnchanged
+          ? "Não conseguimos a miniatura deste vídeo. Envie uma imagem ou cole o link dela."
+          : "Esta aula está sem miniatura. Envie uma imagem ou cole o link dela.";
 
   const footer = pendingLeave ? (
     <>
@@ -637,6 +684,33 @@ export function LessonPanel({
                 value={active.draft.durationLabel}
               />
             </AdminField>
+            <div className="flex min-w-0 flex-col gap-2">
+              <ImageField
+                error={active.errors.thumbnail}
+                id={ids.thumbnail}
+                key={active.lessonId}
+                label="Miniatura"
+                onChange={(value) => updateDraft({ thumbnail: value }, ["thumbnail"])}
+                optional
+                pending={saving}
+                readOnly={!canWrite}
+                removable={active.draft.thumbnail !== null}
+                slot="lesson"
+                value={active.draft.thumbnail ?? videoThumbnailUrl}
+              />
+              {thumbnailHint ? <p className="text-xs leading-5 text-[var(--text-secondary)]">{thumbnailHint}</p> : null}
+              {active.draft.thumbnail === null && active.baseline.thumbnail === null && !videoThumbnailUrl && canFetchVideoThumbnail ? (
+                <Button
+                  className={cn(smallButtonClass, "w-fit border-[var(--border-strong)]")}
+                  disabled={saving}
+                  onClick={() => void fetchVideoThumbnail()}
+                  type="button"
+                  variant="secondary"
+                >
+                  {saving ? "Buscando…" : "Buscar a miniatura do vídeo"}
+                </Button>
+              ) : null}
+            </div>
           </AdminSheetSection>
 
           <AdminSheetSection title="Transcrição e Tutor IA">

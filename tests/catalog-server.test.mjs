@@ -545,6 +545,13 @@ test("campo de video e miniatura a partir do que esta gravado", () => {
   assert.equal(mappers.shouldRefreshLessonThumbnail("https://i.ytimg.com/vi/abc/hqdefault.jpg"), true);
   assert.equal(mappers.shouldRefreshLessonThumbnail("https://i.vimeocdn.com/video/1.jpg"), true);
   assert.equal(mappers.shouldRefreshLessonThumbnail("https://cdn.exemplo.com/lessons/l1/thumb.webp"), false, "imagem propria fica");
+  // A copia que guardamos da miniatura da Bunny acompanha a troca de video; a imagem do produtor, nunca.
+  const bunnyCopy = `https://x.supabase.co/storage/v1/object/public/content-assets/${mappers.LESSON_VIDEO_THUMBNAIL_FOLDER}/abc.jpg`;
+  assert.equal(mappers.shouldRefreshLessonThumbnail(bunnyCopy), true);
+  assert.equal(mappers.lessonHasOwnThumbnail(bunnyCopy), false);
+  assert.equal(mappers.lessonHasOwnThumbnail("https://i.ytimg.com/vi/abc/hqdefault.jpg"), false);
+  assert.equal(mappers.lessonHasOwnThumbnail(""), false);
+  assert.equal(mappers.lessonHasOwnThumbnail("https://x.supabase.co/storage/v1/object/public/content-assets/content/lessons/l1/abc.webp"), true);
 });
 
 /* ------------------------------------------------------------------------------------------------
@@ -562,6 +569,81 @@ test("oEmbed so para YouTube e Vimeo, pelos enderecos oficiais", () => {
   );
   assert.equal(videoMeta.oEmbedUrlFor({ provider: "bunny", url: "https://iframe.mediadelivery.net/embed/1/2" }), null);
   assert.equal(videoMeta.oEmbedUrlFor(null), null);
+});
+
+const BUNNY_LESSON = { assetId: "0a1b2c3d-1111-2222-3333-444455556666", provider: "bunny", url: "https://iframe.mediadelivery.net/embed/4242/0a1b2c3d-1111-2222-3333-444455556666" };
+const BUNNY_KEYS = { apiKey: "chave-da-biblioteca-0001", libraryId: "4242" };
+
+test("Bunny: titulo, duracao e miniatura pela API da biblioteca, so com a chave e so da biblioteca dela", async () => {
+  assert.deepEqual(videoMeta.bunnyVideoRefOf(BUNNY_LESSON), { libraryId: "4242", videoId: "0a1b2c3d-1111-2222-3333-444455556666" });
+  assert.equal(videoMeta.bunnyVideoRefOf({ provider: "bunny", url: "https://evil.example/embed/4242/0a1b2c3d-1111" }), null);
+  assert.equal(videoMeta.bunnyVideoRefOf({ assetId: "dQw4w9WgXcQ", provider: "youtube" }), null);
+
+  assert.deepEqual(videoMeta.bunnyCredentialsFrom({ BUNNY_STREAM_API_KEY: " chave-da-biblioteca-0001 ", BUNNY_STREAM_LIBRARY_ID: "4242" }), BUNNY_KEYS);
+  assert.equal(videoMeta.bunnyCredentialsFrom({ BUNNY_STREAM_API_KEY: "", BUNNY_STREAM_LIBRARY_ID: "4242" }), null);
+  assert.equal(videoMeta.bunnyCredentialsFrom({ BUNNY_STREAM_API_KEY: "chave-da-biblioteca-0001", BUNNY_STREAM_LIBRARY_ID: "abc" }), null);
+
+  assert.deepEqual(
+    videoMeta.parseBunnyVideoPayload({ length: 3725, thumbnailUrl: "https://vz-1.b-cdn.net/0a1b/thumbnail.jpg", title: " Live  de 12/09 " }),
+    { durationLabel: "1:02:05", durationSeconds: 3725, suggestedTitle: "Live de 12/09", thumbnailUrl: "https://vz-1.b-cdn.net/0a1b/thumbnail.jpg" }
+  );
+  assert.deepEqual(videoMeta.parseBunnyVideoPayload({ length: 0, thumbnailUrl: "http://inseguro/x.jpg", title: 3 }), videoMeta.EMPTY_VIDEO_METADATA);
+
+  const requests = [];
+  const bunnyApi = async (url, init) => {
+    requests.push({ key: init.headers.AccessKey, url });
+    return new Response(JSON.stringify({ length: 61, thumbnailUrl: "https://vz-1.b-cdn.net/0a1b/thumbnail.jpg", title: "Aula" }), { status: 200 });
+  };
+
+  assert.deepEqual(await videoMeta.fetchVideoMetadata(BUNNY_LESSON, bunnyApi, BUNNY_KEYS), {
+    durationLabel: "1:01",
+    durationSeconds: 61,
+    suggestedTitle: "Aula",
+    thumbnailUrl: "https://vz-1.b-cdn.net/0a1b/thumbnail.jpg"
+  });
+  assert.deepEqual(requests, [
+    { key: "chave-da-biblioteca-0001", url: "https://video.bunnycdn.com/library/4242/videos/0a1b2c3d-1111-2222-3333-444455556666" }
+  ]);
+
+  // Sem chave, ou video de outra biblioteca: nenhum pedido sai (a chave nunca vai para outra biblioteca).
+  assert.deepEqual(await videoMeta.fetchVideoMetadata(BUNNY_LESSON, bunnyApi, null), videoMeta.EMPTY_VIDEO_METADATA);
+  assert.deepEqual(await videoMeta.fetchVideoMetadata(BUNNY_LESSON, bunnyApi, { ...BUNNY_KEYS, libraryId: "9" }), videoMeta.EMPTY_VIDEO_METADATA);
+  assert.equal(requests.length, 1);
+
+  const denied = async () => new Response("{}", { status: 401 });
+  assert.deepEqual(await videoMeta.fetchVideoMetadata(BUNNY_LESSON, denied, BUNNY_KEYS), videoMeta.EMPTY_VIDEO_METADATA);
+});
+
+test("miniatura do provedor: so baixa imagem de verdade, por https, sem redirecionar e ate 2 MB", async () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  const webp = new Uint8Array([...Buffer.from("RIFF"), 0, 0, 0, 0, ...Buffer.from("WEBP"), 1, 2]);
+  const serve = (bytes) => async (url, init) => {
+    assert.equal(init.redirect, "error");
+    return new Response(bytes, { headers: { "content-type": "text/html" }, status: 200 });
+  };
+
+  const downloaded = await videoMeta.downloadProviderThumbnail("https://vz-1.b-cdn.net/0a1b/thumbnail.jpg", serve(jpeg));
+  assert.equal(downloaded.mimeType, "image/jpeg", "o tipo vem dos bytes, nao do cabecalho");
+  assert.deepEqual([...downloaded.bytes], [...jpeg]);
+  assert.equal((await videoMeta.downloadProviderThumbnail("https://x.example/t.png", serve(png))).mimeType, "image/png");
+  assert.equal((await videoMeta.downloadProviderThumbnail("https://x.example/t.webp", serve(webp))).mimeType, "image/webp");
+
+  const html = serve(new TextEncoder().encode("<html>403</html>"));
+  assert.equal(await videoMeta.downloadProviderThumbnail("https://x.example/t.jpg", html), null, "pagina de erro nao vira miniatura");
+  assert.equal(await videoMeta.downloadProviderThumbnail("http://x.example/t.jpg", serve(jpeg)), null, "so https");
+  assert.equal(await videoMeta.downloadProviderThumbnail(null, serve(jpeg)), null);
+  assert.equal(await videoMeta.downloadProviderThumbnail("https://x.example/t.jpg", async () => new Response("", { status: 403 })), null);
+  assert.equal(
+    await videoMeta.downloadProviderThumbnail("https://x.example/t.jpg", async () => {
+      throw new TypeError("fetch failed");
+    }),
+    null
+  );
+
+  const huge = new Uint8Array(videoMeta.THUMBNAIL_MAX_BYTES + 10);
+  huge.set(jpeg);
+  assert.equal(await videoMeta.downloadProviderThumbnail("https://x.example/t.jpg", serve(huge)), null, "acima de 2 MB fica de fora");
 });
 
 test("resposta oEmbed vira sugestoes seguras; campos ruins viram null", () => {
