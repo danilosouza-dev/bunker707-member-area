@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import "./support/resolve-extensionless-ts.mjs";
 
@@ -322,17 +323,34 @@ test("miniatura da aula: so a imagem do produtor entra no rascunho; tirar volta 
   assert.equal(rebased.description, "Texto novo");
 });
 
-test("previa de arrastar: o nome do que esta sendo movido, nunca a linha inteira", () => {
-  assert.deepEqual(tree.moduleDragPreviewText({ lessons: [lesson("a", "m1")], position: 1, title: "2026 - Novembro" }), {
-    detail: "1 aula",
-    title: "Módulo 1 · 2026 - Novembro"
-  });
-  assert.equal(tree.moduleDragPreviewText({ lessons: [lesson("a", "m1"), lesson("b", "m1")], position: 2, title: "X" }).detail, "2 aulas");
-  assert.equal(tree.moduleDragPreviewText({ lessons: [], position: 3, title: "Vazio" }).detail, "Sem aulas");
-  assert.deepEqual(tree.lessonDragPreviewText({ position: 4, title: "12/09 - Criando landing page" }), {
-    detail: "Aula 4",
-    title: "12/09 - Criando landing page"
-  });
+test("previa de arrastar: a propria linha (a aula) ou o proprio cabecalho (o modulo), presa no ponto em que foi pega, sem os campos invisiveis", () => {
+  // Pedido do produtor (12/12/2026): arrastar um modulo tem de mostrar o que esta sendo arrastado, como nas fileiras
+  // da Vitrine. A copia sai sem os campos do Base UI (`position: fixed`), que faziam o Chrome fotografar a tela toda.
+  const preview = tree;
+
+  // O mouse segura a copia no mesmo ponto da linha.
+  assert.deepEqual(preview.dragPreviewOffset({ clientX: 107, clientY: 221 }, { left: 91, top: 195 }, { height: 54, width: 1098 }), { x: 16, y: 26 });
+  // Nunca fora da copia (a linha rolou, ou a copia saiu menor que a linha).
+  assert.deepEqual(preview.dragPreviewOffset({ clientX: 2000, clientY: 900 }, { left: 91, top: 195 }, { height: 54, width: 1098 }), { x: 1098, y: 54 });
+  assert.deepEqual(preview.dragPreviewOffset({ clientX: 10, clientY: 10 }, { left: 91, top: 195 }, { height: 54, width: 1098 }), { x: 0, y: 0 });
+
+  assert.match(preview.DRAG_PREVIEW_STRIP, /\binput\b/, "os campos invisiveis nao entram na copia");
+  assert.match(preview.DRAG_PREVIEW_STRIP, /\[data-drop-line\]/, "nem a linha de soltura");
+  for (const attribute of ["id", "data-lesson-row", "data-lesson-focus", "data-module-block", "data-module-focus"]) {
+    assert.ok(preview.DRAG_PREVIEW_DROP_ATTRIBUTES.includes(attribute), `${attribute}: a copia nao responde pela linha de verdade`);
+  }
+
+  const read = (path) => readFileSync(new URL(`../src/components/admin/v2/content/${path}`, import.meta.url), "utf8");
+  const source = read("drag-preview.ts");
+  assert.match(source, /source\.cloneNode\(true\)/, "a previa e uma copia da linha, nao um cartao com o nome");
+  assert.match(source, /width: `\$\{Math\.round\(sourceRect\.width\)\}px`/, "do tamanho que a linha tem na tela");
+  assert.doesNotMatch(source, /pointerOutsideOfPreview/, "presa no ponto em que foi pega, nao ao lado do mouse");
+
+  // A aula mostra a propria linha; o modulo, o proprio cabecalho (as aulas vao junto sem aparecer).
+  assert.match(read("lesson-row.tsx"), /showContentDragPreview\(\{ input: location\.current\.input, nativeSetDragImage, source: row \}\)/);
+  assert.match(read("module-block.tsx"), /showContentDragPreview\(\{ input: location\.current\.input, nativeSetDragImage, source: header \}\)/);
+  assert.match(read("lesson-row.tsx"), /data-drop-line=""/);
+  assert.equal(tree.moduleDragPreviewText, undefined, "o texto do cartao antigo saiu");
 });
 
 test("leitura nova do servidor nao apaga o que o produtor esta digitando", () => {

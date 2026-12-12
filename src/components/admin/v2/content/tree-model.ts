@@ -170,22 +170,30 @@ export function describeLessonPlace(tree: ContentTree, lessonId: string) {
     : null;
 }
 
-/** O que a previa de arrastar mostra no lugar da linha inteira: o nome e uma linha de apoio. */
-export type DragPreviewText = { detail: string; title: string };
+/* ------------------------------------------------------------------------------------------------
+ * Previa de arrastar (a copia da linha que segue o mouse: drag-preview.ts)
+ * ---------------------------------------------------------------------------------------------- */
 
-/** Previa do modulo arrastado: "Módulo 1 · Nome" e quantas aulas vao junto. */
-export function moduleDragPreviewText(module: Pick<TreeModule, "lessons" | "position" | "title">): DragPreviewText {
-  const count = module.lessons.length;
+export type DragPointer = { clientX: number; clientY: number };
+
+/** O que nao entra na copia: campos (os invisiveis do Base UI sao `fixed`) e a linha de soltura. */
+export const DRAG_PREVIEW_STRIP = "input, select, textarea, [data-drop-line]";
+
+/** Atributos que a pagina usa para achar a linha de verdade: a copia nao pode responder por eles. */
+export const DRAG_PREVIEW_DROP_ATTRIBUTES = ["id", "data-lesson-row", "data-lesson-focus", "data-module-block", "data-module-focus"] as const;
+
+/** Onde o mouse segura a copia: o mesmo ponto da linha, sem passar do tamanho da copia. */
+export function dragPreviewOffset(
+  input: DragPointer,
+  sourceRect: { left: number; top: number },
+  previewSize: { height: number; width: number }
+) {
+  const clamp = (value: number, max: number) => Math.max(0, Math.min(value, max));
 
   return {
-    detail: count === 0 ? "Sem aulas" : `${count} ${count === 1 ? "aula" : "aulas"}`,
-    title: `Módulo ${module.position} · ${module.title}`
+    x: clamp(input.clientX - sourceRect.left, previewSize.width),
+    y: clamp(input.clientY - sourceRect.top, previewSize.height)
   };
-}
-
-/** Previa da aula arrastada: o nome e o numero dela no modulo. */
-export function lessonDragPreviewText(lesson: Pick<TreeLesson, "position" | "title">): DragPreviewText {
-  return { detail: `Aula ${lesson.position}`, title: lesson.title };
 }
 
 /* ------------------------------------------------------------------------------------------------

@@ -74,8 +74,12 @@ export const WEBINAR_COPY = {
     horarioBrasilia: "horário de Brasília",
     liveAoVivo: "Live ao vivo",
     liveGravada: "Live gravada",
+    /** O que vem acima do titulo da pagina /webinarios (o titulo ja diz "Lives"). */
+    eyebrow: "Ao vivo e replays",
     lives: "Lives",
-    menu: "Webinários",
+    // O aluno le sempre "Lives" (pedido do produtor, 12/12/2026): o menu, a pagina e a fileira da pagina inicial com o
+    // mesmo nome. "Webinários" fica so no admin, como o nome da ferramenta.
+    menu: "Lives",
     menuDescricao: "Lives ao vivo e gravadas da escola",
     naoDisponivel: "Esta live não está disponível para você.",
     outlook: "Outlook",
@@ -125,7 +129,7 @@ export const WEBINAR_COPY = {
     },
     subtitulo: "As lives da escola: garanta sua vaga e receba os lembretes 1 dia e 1 hora antes.",
     tentarDeNovo: "Tentar de novo",
-    titulo: "Webinários",
+    titulo: "Lives",
     vagaGarantidaToast: "Vaga garantida. Avisamos você 1 dia e 1 hora antes.",
     vagaCanceladaToast: "Vaga cancelada.",
     vagasGarantidas: (n: number) => `${n} ${n === 1 ? "aluno" : "alunos"} com vaga garantida`,
@@ -248,7 +252,7 @@ export const WEBINAR_COPY = {
     respondidaPorEscrito: "Respondida por escrito",
     sair: "Sair",
     sairConfirmar: "Sair da sala?",
-    sairConfirmarTexto: "O vídeo para e você volta para a página do webinário.",
+    sairConfirmarTexto: "O vídeo para e você volta para a página da live.",
     /* O papel no chat e no palco; "Co-apresentador" e uma frase so, sem feminino (docs/31 V2-A12). */
     selos: { apresentador: "Apresentador", assistente: "Assistente", coApresentador: "Co-apresentador", equipe: "Equipe" },
     sessao: "Sessão",
