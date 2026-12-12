@@ -32,6 +32,9 @@ import { mapProductListRow, type ProductListRpcRow } from "@/server/catalog/mapp
 import { countOverdueQuestions } from "@/server/community/counts";
 import { isPendingMigrationError, toDbError } from "@/server/db/pending-migration";
 import { getSupabaseAdminClient } from "@/server/db/supabase/client";
+import { WEBINARS_FEATURE } from "@/server/licensing/features";
+import { isFeatureEnabledNow } from "@/server/licensing/guards";
+import { countOpenReplayQuestions } from "@/server/webinars/replay-question-notice";
 
 export const TODAY_MIGRATION = "202610120001";
 
@@ -202,10 +205,25 @@ async function readAccessOrigins(window: { end: Date; start: Date }, productId: 
  * Partes da tela
  * ---------------------------------------------------------------------------------------------- */
 
+/**
+ * Perguntas abertas nos replays das lives (docs/30 D160). O replay nao e de um produto: com um produto escolhido na
+ * barra, sem o modulo dos Webinarios na licenca ou com a leitura falha, o cartao so nao aparece (nunca derruba os outros).
+ */
+const readReplayQuestions = cache(async (productId: string | null) => {
+  if (productId || !(await isFeatureEnabledNow(WEBINARS_FEATURE))) {
+    return null;
+  }
+
+  const result = await settle("perguntas nos replays", () => countOpenReplayQuestions(getSupabaseAdminClient()));
+
+  return result.ok ? result.data : null;
+});
+
 async function readAttentionInput(productId: string | null) {
-  const [counts, products] = await Promise.all([
+  const [counts, products, replayQuestions] = await Promise.all([
     settle("cartões de atenção", () => readAlertCounts(productId)),
-    settle("produtos publicados", readPublishedProducts)
+    settle("produtos publicados", readPublishedProducts),
+    readReplayQuestions(productId)
   ]);
 
   if (!counts.ok && !counts.pendingMigration) {
@@ -217,7 +235,8 @@ async function readAttentionInput(productId: string | null) {
       expiringAccesses: counts.ok ? counts.data.expiringAccesses : null,
       overdueQuestions: counts.ok ? counts.data.overdueQuestions : null,
       productId,
-      productsWithoutLessons: products.ok ? listProductsWithoutLessons(products.data) : null
+      productsWithoutLessons: products.ok ? listProductsWithoutLessons(products.data) : null,
+      replayQuestions
     },
     pendingMigration: (counts.ok && counts.data.pendingMigration) || !counts.ok || (!products.ok && products.pendingMigration),
     productsFailed: !products.ok && !products.pendingMigration

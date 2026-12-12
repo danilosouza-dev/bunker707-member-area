@@ -164,6 +164,11 @@ const NUCLEO_COM_CODIGO_DOS_WEBINARIOS = {
   // Os e-mails do módulo: só as tarefas e as ações dele os enfileiram.
   "src/server/email/templates/webinar-cancelled.ts": "e-mail do módulo",
   "src/server/email/templates/webinar-recording-failed.ts": "e-mail do módulo",
+  "src/server/email/templates/webinar-replay-question.ts": "e-mail do módulo",
+  // O cartão "perguntas sem resposta nos replays" da Visão geral (docs/30 D160): a leitura pergunta pelo módulo antes
+  // (conferido abaixo); o modelo só monta o endereço do console.
+  "src/components/admin/v2/today/today-model.ts": "o endereço do cartão das perguntas nos replays",
+  "src/server/admin/today.ts": "o cartão das perguntas nos replays, só com o módulo",
   "src/server/email/templates/webinar-reminder.ts": "e-mail do módulo",
   // A regra "Participação em lives" dos segmentos da Comunicação: com as tabelas vazias não acha ninguém; esconder a
   // regra e recusá-la ao salvar fica para a peça seguinte (docs/32 §16).
@@ -185,6 +190,8 @@ test("toda página, layout ou rota fora das pastas dos Webinários que usa códi
   // A pagina inicial le a fileira das lives so com o modulo; o Novo aviso ignora o ?webinario= sem ele.
   assert.match(codeOf(read("src/app/page.tsx")), /webinarsOn \? getHomeWebinars\(/);
   assert.match(codeOf(read("src/app/admin/(v2)/comunicacao/avisos/novo/page.tsx")), /!\(await isFeatureEnabledNow\(WEBINARS_FEATURE\)\) \? null : webinarNoticeRequestOf/);
+  // A Visao geral so conta as perguntas dos replays com o modulo ligado (e sem produto escolhido na barra).
+  assert.match(codeOf(read("src/server/admin/today.ts")), /if \(productId \|\| !\(await isFeatureEnabledNow\(WEBINARS_FEATURE\)\)\) \{\s*return null;\s*\}\s*const result = await settle\("perguntas nos replays", \(\) => countOpenReplayQuestions\(/);
 
   const outros = filesIn("src", /\.tsx?$/).filter(
     (file) => !file.startsWith("src/app/") && !isInWebinarFolders(file) && !file.startsWith("src/server/jobs/") && importsWebinarCode(file)

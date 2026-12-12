@@ -11,7 +11,7 @@ import { getUserDisplayName } from "@/server/auth/session";
 import { loadUnlessPendingMigration } from "@/server/db/pending-migration";
 import { getSessionConsoleData } from "@/server/webinars/console-queries";
 import { WEBINARS_MIGRATION } from "@/server/webinars/db";
-import { WEBINARS_HREF, WEBINAR_ADMIN_COPY, WEBINAR_SESSION_PARAM, webinarAdminHref } from "@/server/webinars/editor-model";
+import { WEBINARS_HREF, WEBINAR_ADMIN_COPY, WEBINAR_CONSOLE_TAB_PARAM, WEBINAR_SESSION_PARAM, webinarAdminHref } from "@/server/webinars/editor-model";
 import { teamAuthorName } from "@/server/webinars/room-model";
 import { webinarTranslationEnabled } from "@/server/webinars/v4-env";
 import { WEBINARS_FEATURE } from "@/server/licensing/features";
@@ -78,6 +78,7 @@ export default async function AdminWebinarConsolePage({ params, searchParams }: 
       currentUserId={user.id}
       currentUserName={getUserDisplayName(user).fullName}
       data={loaded.data}
+      initialTab={firstParam(query[WEBINAR_CONSOLE_TAB_PARAM])}
       key={loaded.data.snapshot?.session.id ?? "sem-sessao"}
       nonce={requestHeaders.get("x-nonce")}
       permissions={{ canPublish: can(access, "messaging.publish"), canWrite: true }}

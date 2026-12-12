@@ -647,6 +647,8 @@ export const WEBINAR_ADMIN_COPY = {
     openRoom: WEBINAR_COPY.admin.abrirSala,
     publish: WEBINAR_COPY.admin.publicar,
     publishReplay: "Publicar replay",
+    /** As perguntas que chegam pelo replay (e as que ficaram da live): o console ja nas Perguntas (D160). */
+    replayQuestions: "Responder perguntas",
     save: WEBINAR_COPY.admin.salvar,
     unarchive: WEBINAR_COPY.admin.desarquivar,
     viewReport: WEBINAR_COPY.admin.verRelatorio
@@ -816,11 +818,24 @@ export function webinarAdminHref(id: string) {
 
 /** O console da sessao (docs/30 §2.4): /[id]/sala, com ?sessao= quando a equipe escolhe uma. */
 export const WEBINAR_SESSION_PARAM = "sessao";
+/** `?sessao=replay`: o replay do webinario, sem saber o id dele (o e-mail e os atalhos das perguntas do replay). */
+export const WEBINAR_REPLAY_SESSION = "replay";
 
 export function webinarConsoleHref(id: string, sessionId?: string | null) {
   const base = `${webinarAdminHref(id)}/sala`;
 
   return sessionId ? `${base}?${WEBINAR_SESSION_PARAM}=${encodeURIComponent(sessionId)}` : base;
+}
+
+/** `?aba=perguntas`: o console abre com as Perguntas na tela (o e-mail e os atalhos das perguntas do replay). */
+export const WEBINAR_CONSOLE_TAB_PARAM = "aba";
+
+/**
+ * As perguntas do replay no console (12/12/2026, D160): /[id]/sala?sessao=replay&aba=perguntas. Sem replay, o console
+ * cai na ultima sessao que houve, com as Perguntas dela.
+ */
+export function webinarReplayQuestionsHref(id: string) {
+  return `${webinarConsoleHref(id, WEBINAR_REPLAY_SESSION)}&${WEBINAR_CONSOLE_TAB_PARAM}=perguntas`;
 }
 
 /** A aba Relatório (docs/30 §2.5): /[id]/relatorio, o endereco e da entrega 2c (report-page-model.ts). */
@@ -900,7 +915,7 @@ export function webinarKindLabel(kind: WebinarKind) {
   return WEBINAR_COPY.admin.tipos[kind];
 }
 
-export const WEBINAR_ACTIONS = ["open", "save", "publish", "open_room", "cancel", "duplicate", "delete", "open_console", "end", "view_report", "publish_replay", "archive", "unarchive"] as const;
+export const WEBINAR_ACTIONS = ["open", "save", "publish", "open_room", "cancel", "duplicate", "delete", "open_console", "end", "view_report", "replay_questions", "publish_replay", "archive", "unarchive"] as const;
 export type WebinarAction = (typeof WEBINAR_ACTIONS)[number];
 
 export type WebinarPermissions = { canPublish: boolean; canWrite: boolean };
@@ -914,7 +929,7 @@ export type WebinarPermissions = { canPublish: boolean; canWrite: boolean };
 export const WEBINAR_SOON_ACTIONS: readonly WebinarAction[] = [];
 
 /** Acoes que so navegam (o menu e o topo abrem outra tela em vez de chamar uma Server Action). */
-export const WEBINAR_LINK_ACTIONS: readonly WebinarAction[] = ["open", "open_room", "open_console", "view_report"];
+export const WEBINAR_LINK_ACTIONS: readonly WebinarAction[] = ["open", "open_room", "open_console", "view_report", "replay_questions"];
 
 /**
  * Na Live ao vivo, Encerrar live tambem so navega: a acao mora no console, porque e o navegador do apresentador que
@@ -935,6 +950,8 @@ export function webinarActionHref(action: WebinarAction, id: string, kind?: Webi
       return webinarConsoleHref(id);
     case "view_report":
       return webinarReportHref(id);
+    case "replay_questions":
+      return webinarReplayQuestionsHref(id);
     case "end":
       return kind === "live" ? webinarConsoleHref(id) : null;
     default:
@@ -972,6 +989,7 @@ export const WEBINAR_ACTION_LABELS: Record<WebinarAction, string> = {
   open_room: WEBINAR_ADMIN_COPY.menu.openRoom,
   publish: WEBINAR_ADMIN_COPY.menu.publish,
   publish_replay: WEBINAR_ADMIN_COPY.menu.publishReplay,
+  replay_questions: WEBINAR_ADMIN_COPY.menu.replayQuestions,
   save: WEBINAR_ADMIN_COPY.menu.save,
   unarchive: WEBINAR_ADMIN_COPY.menu.unarchive,
   view_report: WEBINAR_ADMIN_COPY.menu.viewReport
@@ -985,7 +1003,8 @@ export const WEBINAR_HEADER_ACTIONS: Record<WebinarSituation, readonly WebinarAc
   archived: ["view_report", "unarchive", "duplicate", "delete"],
   cancelled: ["duplicate", "archive"],
   draft: ["save", "publish", "delete"],
-  ended: ["view_report", "publish_replay", "duplicate", "archive"],
+  // Responder perguntas (D160): as que chegam pelo replay e as que ficaram da live.
+  ended: ["view_report", "replay_questions", "publish_replay", "duplicate", "archive"],
   in_progress: ["open_console", "end"],
   scheduled: ["save", "open_room", "cancel", "duplicate"]
 };
@@ -1025,7 +1044,7 @@ export type WebinarMenuEntry = {
   soon: boolean;
 };
 
-const MENU_ORDER: readonly WebinarAction[] = ["open", "open_room", "open_console", "view_report", "publish_replay", "duplicate", "unarchive", "archive", "cancel", "end", "delete"];
+const MENU_ORDER: readonly WebinarAction[] = ["open", "open_room", "open_console", "view_report", "replay_questions", "publish_replay", "duplicate", "unarchive", "archive", "cancel", "end", "delete"];
 const DESTRUCTIVE_ACTIONS = new Set<WebinarAction>(["cancel", "delete", "end"]);
 
 /**

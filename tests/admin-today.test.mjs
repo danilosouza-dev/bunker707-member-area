@@ -55,6 +55,28 @@ test("cartoes de atencao: ordem por urgencia, tom, rotulo de prioridade e destin
   assert.equal(cards[2].text, "produto publicado sem nenhuma aula publicada");
 });
 
+test("cartao das perguntas nos replays (docs/30 D160): depois das perguntas atrasadas, ambar, direto no console quando e um replay so", () => {
+  const base = { expiringAccesses: 5, overdueQuestions: 7, productId: null, productsWithoutLessons: [] };
+  const umReplay = model.buildAttentionCards({ ...base, replayQuestions: { count: 3, webinarId: "w1" } });
+
+  assert.deepEqual(umReplay.map((card) => card.id), ["perguntas", "perguntas-replay", "acessos-expirando"]);
+  assert.deepEqual(
+    [umReplay[1].count, umReplay[1].tone, umReplay[1].priorityLabel, umReplay[1].action.label, umReplay[1].action.href],
+    [3, "warning", "Replays das lives", "Responder", "/admin/comunicacao/webinarios/w1/sala?sessao=replay&aba=perguntas"]
+  );
+  assert.equal(umReplay[1].text, "perguntas de alunos sem resposta nos replays das lives");
+  assert.equal(umReplay[1].shortText, "perguntas sem resposta em replays");
+
+  const varios = model.buildAttentionCards({ ...base, replayQuestions: { count: 1, webinarId: null } });
+  assert.equal(varios[1].action.href, "/admin/comunicacao/webinarios?situacao=encerrado", "replays diferentes: a lista dos encerrados");
+  assert.equal(varios[1].text, "pergunta de aluno sem resposta no replay de uma live");
+  assert.equal(varios[1].shortText, "pergunta sem resposta em replay");
+
+  for (const replayQuestions of [null, undefined, { count: 0, webinarId: null }]) {
+    assert.deepEqual(model.buildAttentionCards({ ...base, replayQuestions }).map((card) => card.id), ["perguntas", "acessos-expirando"]);
+  }
+});
+
 test("cartoes de atencao: singular e plural", () => {
   const single = model.buildAttentionCards({
     expiringAccesses: 1,

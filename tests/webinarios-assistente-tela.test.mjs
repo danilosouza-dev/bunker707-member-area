@@ -384,6 +384,11 @@ test("painel Perguntas do console com o fio (docs/30 §2.4): as respostas em ord
   assert.match(anonima, /aria-label="Apagar a resposta de Anônima"/);
 
   // Sem poder agir, ou sem as acoes do fio (um console de antes), o fio e so de leitura.
+  // No replay e na sessao encerrada (docs/30 D160): a resposta por escrito vale, Respondida ao vivo nao aparece.
+  const replay = render(ConsoleQuestions, props({ liveAnswer: false }));
+  assert.match(textOf(replay), /Responder por escrito Dispensar/, "sem a mesa no ar, nada de marcar como respondida ao vivo");
+  assert.match(textOf(render(ConsoleQuestions, props())), /Responder por escrito Respondida ao vivo Dispensar/);
+
   const leitura = render(ConsoleQuestions, props({ canAct: false }));
   assert.doesNotMatch(leitura, /data-console-reply-open|Apagar a resposta/);
   assert.match(leitura, /data-console-reply="r1"/, "o fio continua na tela");

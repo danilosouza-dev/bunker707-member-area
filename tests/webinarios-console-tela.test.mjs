@@ -797,3 +797,24 @@ test("Refazer tradução: cada mensagem do chat ganha o item no ⋯ so com a tra
   }
   assert.equal(count(pane(ligada, "tab", "chat"), />Refazer tradução</g), 4, "tambem no card da pendente");
 });
+
+test("o console do replay aberto em ?aba=perguntas (docs/30 D160): a aba Perguntas na tela e o Chat escondido; a pergunta aberta com Responder por escrito e Dispensar, sem Respondida ao vivo; sem o endereco, o Chat de sempre", () => {
+  const replay = session({ kind: "replay", status: "live" });
+  const data = { sessions: [replay], snapshot: snapshot({ session: replay }), webinar };
+  const aberto = html(createElement(SessionConsole, { currentUserId: "u-host", data, initialTab: "perguntas", permissions: both, serverNow: NOW }));
+  const perguntas = pane(aberto, "tab", "perguntas");
+
+  assert.equal(hiddenPane(perguntas), false, "a aba pedida pelo endereco e a que aparece");
+  assert.equal(hiddenPane(pane(aberto, "tab", "chat")), true);
+  assert.match(textOf(perguntas), /Responder por escrito Dispensar/, "a equipe responde por escrito no replay");
+  assert.doesNotMatch(textOf(perguntas), /Responder por escrito Respondida ao vivo/, "ninguem esta ao vivo no replay");
+  assert.match(textOf(perguntas), /Reabrir/, "a respondida continua podendo ser reaberta");
+
+  const padrao = render(data);
+  assert.equal(hiddenPane(pane(padrao, "tab", "chat")), false);
+  assert.equal(hiddenPane(pane(padrao, "tab", "perguntas")), true);
+
+  // Na sessao no ar, as duas respostas continuam la.
+  const noAr = html(createElement(SessionConsole, { currentUserId: "u-host", data: { sessions, snapshot: snapshot(), webinar }, initialTab: "perguntas", permissions: both, serverNow: NOW }));
+  assert.match(textOf(pane(noAr, "tab", "perguntas")), /Responder por escrito Respondida ao vivo Dispensar/);
+});

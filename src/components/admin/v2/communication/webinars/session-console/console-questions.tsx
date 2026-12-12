@@ -45,7 +45,10 @@ const PESSOAS = WEBINAR_COPY.pessoas;
 
 type ConsoleQuestionsProps = {
   busyKey: string | null;
+  /** A equipe responde, dispensa e escreve no fio: com a sessao no ar e, por escrito, tambem na encerrada e no replay. */
   canAct: boolean;
+  /** O "Respondida ao vivo": so com a sessao no ar (no replay e na encerrada nao ha ao vivo). Sem a prop, como o canAct. */
+  liveAnswer?: boolean;
   /** Fase 4c: as marcas do Atendimento por pergunta (de quem e a resposta, com quem esta, pediu a equipe). */
   marks?: Readonly<Record<string, AttendanceQuestionMark>> | null;
   /** A foto do proprio perfil de quem esta no console (o avatar do campo de responder do fio). */
@@ -240,6 +243,7 @@ export function ConsoleQuestions({
   canAct,
   currentUserAvatarUrl = null,
   currentUserName = null,
+  liveAnswer = canAct,
   marks = null,
   onAnswer,
   onAuthor = null,
@@ -454,9 +458,11 @@ export function ConsoleQuestions({
                       <button className={roomPillClassName({ size: "s", tone: "white" })} disabled={busy || authorBlocked || !draft.trim()} onClick={() => void answer(question)} type="button">
                         {copy.answerWritten}
                       </button>
-                      <button className={roomPillClassName({ size: "s", tone: "tonal" })} disabled={busy} onClick={() => void onAnswer(question.id, "", true)} type="button">
-                        {copy.answerLive}
-                      </button>
+                      {liveAnswer ? (
+                        <button className={roomPillClassName({ size: "s", tone: "tonal" })} disabled={busy} onClick={() => void onAnswer(question.id, "", true)} type="button">
+                          {copy.answerLive}
+                        </button>
+                      ) : null}
                       <button className={roomPillClassName({ size: "s", tone: "text" })} disabled={busy} onClick={() => onStatus(question.id, "dismissed")} type="button">
                         {copy.dismiss}
                       </button>

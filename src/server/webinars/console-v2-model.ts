@@ -340,6 +340,14 @@ export function consoleTabsFor(input: { kind: SessionKind }): ConsoleTab[] {
 }
 
 /**
+ * A aba com que o console abre pelo endereco (`?aba=perguntas`, D160): so uma aba que a sessao tem; sem isso, o Chat.
+ */
+export function consoleInitialView(param: string | null | undefined, tabs: readonly ConsoleTab[]): ConsolePanelView {
+  const tab = tabs.find((candidate) => candidate === param);
+  return { tab: tab ?? "chat" };
+}
+
+/**
  * O toque num item do trilho do console (docs/31 §10, o railStep da sala com as entradas do Mais): com o painel fora da
  * tela, ou noutra aba ou entrada, abre o painel nela; no item que ja esta na tela, fecha o painel (so com palco; sem
  * palco o painel e o corpo inteiro e nunca fecha). O estado do painel fica com o console.

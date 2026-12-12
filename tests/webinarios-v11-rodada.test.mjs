@@ -238,7 +238,7 @@ test("o console: a equipe curte a pergunta, a resposta escrita e cada resposta d
 
   // O console liga o polegar a acao pelo run, com a chave ocupada da pergunta, e a rota de 5 s manda quem pede.
   const tela = fonte("src/components/admin/v2/communication/webinars/session-console/session-console.tsx");
-  assert.match(tela, /onLike=\{canAct \? \(like: ConsoleLikeInput\) => void run\(`question:\$\{like\.questionId\}`, \(\) => likeQuestionItem\(like\)\) : null\}/);
+  assert.match(tela, /onLike=\{canAnswer \? \(like: ConsoleLikeInput\) => void run\(`question:\$\{like\.questionId\}`, \(\) => likeQuestionItem\(like\)\) : null\}/);
   assert.match(fonte("src/app/api/admin/webinars/[id]/console/route.ts"), /getConsoleSnapshot\(id, sessionId, new Date\(\), auth\.user\?\.id \?\? null\)/);
   // A acao passa pelo runWebinarAction com a permissao de quem atende (nunca runAdminAction direto).
   const acoes = fonte("src/server/webinars/room-actions.ts");

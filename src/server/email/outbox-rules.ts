@@ -14,7 +14,8 @@ export type EmailOutboxStatus = (typeof EMAIL_OUTBOX_STATUSES)[number];
  * gravacao da Live ao vivo nao chegou na Bunny, para o apresentador (docs/30 §6.7). `license_degree`: a Licenca desta
  * Instalacao mudou de degrau, para os donos e administradores (docs/32 §2.2; so no produto vendido, modo "enforce").
  * `held_sales`: a primeira venda guardada de um episodio (a licenca nao permite acesso novo), para os donos e
- * administradores (docs/32 §2.2; so no modo "enforce").
+ * administradores (docs/32 §2.2; so no modo "enforce"). `webinar_replay_question`: um aluno fez uma pergunta no
+ * replay, para o apresentador responder depois (docs/30 D160; no maximo um por hora por replay).
  */
 export const EMAIL_KINDS = [
   "welcome",
@@ -25,7 +26,8 @@ export const EMAIL_KINDS = [
   "webinar_cancelled",
   "webinar_recording_failed",
   "license_degree",
-  "held_sales"
+  "held_sales",
+  "webinar_replay_question"
 ] as const;
 export type EmailKind = (typeof EMAIL_KINDS)[number];
 

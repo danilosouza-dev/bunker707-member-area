@@ -181,7 +181,14 @@ export const WEBINAR_COPY = {
     gravacaoFalhouCorpo: (titulo: string, erro: string) =>
       `A gravação da live ${titulo} não chegou à Bunny (${erro}). O arquivo continua na máquina do gravador: copie o arquivo e ligue o vídeo pelo console da live em Enviar gravação antes de devolver a máquina.`,
     gravacaoFalhouBotao: "Abrir o console da live",
-    gravacaoFalhouRodape: "Você recebeu este e-mail porque cuida das lives na área de membros da Bunker707."
+    gravacaoFalhouRodape: "Você recebeu este e-mail porque cuida das lives na área de membros da Bunker707.",
+    /* 12/12/2026 (D160): um aluno fez uma pergunta no replay, para quem apresenta a live responder depois. */
+    perguntaReplayAssunto: (titulo: string) => `Pergunta nova no replay: ${titulo}`,
+    perguntaReplayCorpo: (nome: string, titulo: string) => `${nome} fez uma pergunta no replay da live ${titulo}:`,
+    perguntaReplayDepois:
+      "A resposta por escrito aparece no replay, junto da pergunta, e o aluno é avisado pelo sino. Pode haver outras perguntas esperando: este aviso chega no máximo uma vez por hora para cada replay.",
+    perguntaReplayBotao: "Responder no console",
+    perguntaReplayRodape: "Você recebeu este e-mail porque cuida das lives na área de membros da Bunker707."
   },
   admin: {
     abas: { gravadas: "Lives gravadas", lista: "Webinários", aoVivo: "Lives ao vivo" },
