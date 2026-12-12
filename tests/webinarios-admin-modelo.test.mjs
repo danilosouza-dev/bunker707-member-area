@@ -114,7 +114,7 @@ test("situacoes: rotulo, tom e os botoes do topo de §2.3; sem messaging.publish
     archived: ["view_report", "unarchive", "duplicate", "delete"],
     cancelled: ["duplicate", "archive"],
     draft: ["save", "publish", "delete"],
-    ended: ["view_report", "publish_replay", "duplicate", "archive"],
+    ended: ["view_report", "replay_questions", "publish_replay", "duplicate", "archive"],
     in_progress: ["open_console", "end"],
     scheduled: ["save", "open_room", "cancel", "duplicate"]
   });
@@ -124,8 +124,8 @@ test("situacoes: rotulo, tom e os botoes do topo de §2.3; sem messaging.publish
   assert.deepEqual(vm.webinarActionsFor("draft", writeOnly), ["open", "save", "duplicate"]);
   assert.deepEqual(vm.webinarActionsFor("scheduled", writeOnly), ["open", "save", "open_room", "duplicate"]);
   assert.deepEqual(vm.webinarActionsFor("in_progress", writeOnly), ["open", "open_console", "duplicate"]);
-  assert.deepEqual(vm.webinarActionsFor("ended", both), ["open", "view_report", "publish_replay", "duplicate", "archive"]);
-  assert.deepEqual(vm.webinarActionsFor("ended", writeOnly), ["open", "view_report", "duplicate"], "sem messaging.publish nao arquiva nem publica o replay como aula");
+  assert.deepEqual(vm.webinarActionsFor("ended", both), ["open", "view_report", "replay_questions", "publish_replay", "duplicate", "archive"]);
+  assert.deepEqual(vm.webinarActionsFor("ended", writeOnly), ["open", "view_report", "replay_questions", "duplicate"], "sem messaging.publish nao arquiva nem publica o replay como aula");
   assert.deepEqual(vm.webinarActionsFor("cancelled", both), ["open", "duplicate", "archive"]);
   // O arquivado: Excluir so sem dados de aluno (deletable, lido no servidor); com dados (ou sem a leitura), nunca.
   assert.deepEqual(vm.webinarActionsFor("archived", both), ["open", "view_report", "unarchive", "duplicate"]);
@@ -170,6 +170,8 @@ test("menu '…' (§2.1): Abrir, Abrir a sala, Duplicar, Cancelar e Excluir (so 
   assert.deepEqual(rows("ended"), [
     ["open", "Abrir", false, false, false],
     ["view_report", "Ver relatório", false, false, false],
+    // 12/12/2026 (D160): as perguntas feitas no replay, respondidas pelo console do replay.
+    ["replay_questions", "Responder perguntas", false, false, false],
     ["publish_replay", "Publicar replay", false, false, false],
     ["duplicate", "Duplicar", false, false, false],
     ["archive", "Arquivar", false, false, false]
@@ -179,7 +181,7 @@ test("menu '…' (§2.1): Abrir, Abrir a sala, Duplicar, Cancelar e Excluir (so 
     { action: "publish_replay", blocked: null, destructive: false, display: "Publicar replay", label: "Publicar replay", separated: false, soon: false },
     "Publicar replay vale desde 13/11/2026: sem 'em breve' no texto"
   );
-  assert.deepEqual(rows("ended", writeOnly).map((row) => row[0]), ["open", "view_report", "duplicate"], "sem messaging.publish o Publicar replay nao aparece");
+  assert.deepEqual(rows("ended", writeOnly).map((row) => row[0]), ["open", "view_report", "replay_questions", "duplicate"], "sem messaging.publish o Publicar replay nao aparece");
   // O arquivado (docs/30 §2.3, 10/11/2026): Desarquivar e, sem dados de aluno, Excluir separado no fim.
   const arquivado = (deletable) => vm.webinarMenuEntries("archived", both, [], "live", { deletable }).map((entry) => [entry.action, entry.label, entry.destructive, entry.separated]);
   assert.deepEqual(arquivado(true), [
@@ -191,7 +193,9 @@ test("menu '…' (§2.1): Abrir, Abrir a sala, Duplicar, Cancelar e Excluir (so 
   ]);
   assert.deepEqual(arquivado(false).map(([action]) => action), ["open", "view_report", "duplicate", "unarchive"]);
   assert.deepEqual([...vm.WEBINAR_SOON_ACTIONS], []);
-  assert.deepEqual([...vm.WEBINAR_LINK_ACTIONS], ["open", "open_room", "open_console", "view_report"]);
+  assert.deepEqual([...vm.WEBINAR_LINK_ACTIONS], ["open", "open_room", "open_console", "view_report", "replay_questions"]);
+  assert.equal(vm.webinarActionHref("replay_questions", "abc"), "/admin/comunicacao/webinarios/abc/sala?sessao=replay&aba=perguntas");
+  assert.equal(vm.webinarReplayQuestionsHref("abc"), "/admin/comunicacao/webinarios/abc/sala?sessao=replay&aba=perguntas");
   assert.equal(vm.webinarActionHref("open_console", "abc"), "/admin/comunicacao/webinarios/abc/sala");
   assert.equal(vm.webinarActionHref("open_room", "abc"), "/admin/comunicacao/webinarios/abc/sala", "Abrir a sala leva ao console");
   assert.equal(vm.webinarActionHref("view_report", "abc"), "/admin/comunicacao/webinarios/abc/relatorio");

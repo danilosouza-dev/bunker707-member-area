@@ -149,6 +149,7 @@ Atualização (21/10/2026): **Fluxos** entrou no submenu de Comunicação, depoi
 | Alerta | Regra (em linguagem de produto) | Botão | Quando entra |
 |---|---|---|---|
 | Perguntas sem resposta | comentários de alunos sem resposta do professor há mais de 24 h | **Responder** → Comunidade | Fase 1 (≈ 3ª semana) |
+| Perguntas nos replays das lives | perguntas de alunos ainda abertas nos replays de webinários publicados (docs/30 D160); não aparece com um produto escolhido na barra nem sem o módulo dos Webinários | **Responder** → o console do replay, já nas Perguntas (um replay só) ou a lista dos encerrados | 12/12/2026 |
 | Acesso sem conta | aluno com produto liberado e sem conta criada | **Enviar convites** (em massa) | Fase 1 |
 | Acessos expirando em 7 dias | acesso ativo que termina na próxima semana | **Ver alunos** | Fase 1 |
 | Produto publicado sem aula / aula publicada sem vídeo | higiene de catálogo | **Corrigir** → produto | Fase 1 |

@@ -9,7 +9,7 @@ import type { StudentScreenComment } from "./screen-comment-model";
 import { chatRoleLabel, chatTimeAt, chatTimeLabel, roleBadgeOnly } from "../../lib/webinar-room-client";
 import { WEBINAR_COPY } from "../../lib/webinar-copy";
 import { saoPauloDate } from "../../lib/webinar-time";
-import { WEBINAR_ADMIN_COPY } from "./editor-model";
+import { WEBINAR_ADMIN_COPY, WEBINAR_REPLAY_SESSION } from "./editor-model";
 import {
   SLOW_MODE_SECONDS,
   toTime,
@@ -82,11 +82,24 @@ export function canTeamActOn(session: Pick<WebinarSession, "kind" | "status">): 
 }
 
 /**
- * Qual sessao o console abre: a pedida (?sessao=), senao a que esta rodando (no ar ou na espera), senao a proxima
- * marcada, senao a ultima que houve. O replay nunca e escolhido sozinho.
+ * A equipe responde por escrito as perguntas tambem depois: na sessao encerrada e no replay (12/12/2026, D160: o aluno
+ * que pergunta no replay recebe a resposta no sino e a ve no fio da pergunta). So a cancelada fica de fora. O resto da
+ * mesa (chat, roteiro, enquetes, "Respondida ao vivo", Mostrar na tela) continua no canTeamActOn.
+ */
+export function canTeamAnswerOn(session: Pick<WebinarSession, "kind" | "status">): boolean {
+  return session.status !== "cancelled";
+}
+
+/**
+ * Qual sessao o console abre: a pedida (?sessao=, pelo id ou `replay`), senao a que esta rodando (no ar ou na espera),
+ * senao a proxima marcada, senao a ultima que houve. O replay nunca e escolhido sozinho.
  */
 export function pickConsoleSession<T extends Pick<WebinarSession, "id" | "kind" | "scheduledAt" | "status">>(sessions: readonly T[], requestedId: string | null, nowMs: number): T | null {
-  const requested = requestedId ? sessions.find((session) => session.id === requestedId) : null;
+  const requested = requestedId
+    ? requestedId === WEBINAR_REPLAY_SESSION
+      ? sessions.find((session) => session.kind === "replay" && session.status !== "cancelled")
+      : sessions.find((session) => session.id === requestedId)
+    : null;
   if (requested) {
     return requested;
   }

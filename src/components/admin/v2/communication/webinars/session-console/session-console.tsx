@@ -14,6 +14,7 @@ import type { ConsolePollLaunch, ModerationAction } from "@/server/webinars/chat
 import {
   CONSOLE_POLL_MS,
   canTeamActOn,
+  canTeamAnswerOn,
   consoleClockLabel,
   consoleClockMs,
   consolePhaseOf,
@@ -33,6 +34,7 @@ import {
   consoleStageTopLeft,
   consoleTabCounts,
   newRaisedHands,
+  consoleInitialView,
   consoleTabsFor,
   consoleTopActionsFor,
   type ConsolePanelView,
@@ -219,6 +221,8 @@ type SessionConsoleProps = {
    */
   currentUserName?: string | null;
   data: SessionConsoleData;
+  /** A aba pedida no endereco (`?aba=perguntas`, D160): o console abre nela quando a sessao a tem. */
+  initialTab?: string | null;
   /** A leitura do retrato na montagem (o teste de tela; o console sempre comeca respondendo). */
   initialPoll?: ConsolePoll;
   /** O nonce da pagina (cabecalho x-nonce do src/proxy.ts) para o <script> da sala ao vivo. */
@@ -232,7 +236,7 @@ type SessionConsoleProps = {
 
 type BanTarget = { name: string; participantId: string | null; userId: string };
 
-export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL_START, nonce = null, permissions, serverNow, translationEnabled = false }: SessionConsoleProps) {
+export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL_START, initialTab = null, nonce = null, permissions, serverNow, translationEnabled = false }: SessionConsoleProps) {
   const router = useRouter();
   const [snapshot, setSnapshot] = useState<ConsoleSnapshot | null>(data.snapshot);
   const [skew] = useState(() => serverNow - Date.now());
@@ -276,7 +280,9 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
   const [panelOpen, setPanelOpen] = useConsolePanelOpen();
   const [answerAuthor, setAnswerAuthor] = useConsoleAnswerAuthor();
   /** A aba ou a entrada do ⋯ escolhida no painel, so na memoria da pagina (o Chat ao abrir). */
-  const [panelView, setPanelView] = useState<ConsolePanelView>({ tab: "chat" });
+  const [panelView, setPanelView] = useState<ConsolePanelView>(() =>
+    consoleInitialView(initialTab, data.snapshot ? consoleTabsFor({ kind: data.snapshot.session.kind }) : [])
+  );
   // O tema do console vai ao iframe na montagem (no hash, para o CSS da instancia); trocar depois nao remonta a sala.
   // Onde quem esta no console quer as miniaturas (rodada v9, docs/30 D91), guardado no navegador: Lateral ou Esconder
   // (o Embaixo saiu na rodada v12, D105), as duas por comando.
@@ -292,6 +298,8 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
   const clockMs = session ? consoleClockMs(session, durationMs, nowMs) : Number.NaN;
   const phase = session ? consolePhaseOf(session, durationMs, nowMs) : null;
   const canAct = session ? canTeamActOn(session) : false;
+  // Responder por escrito vale tambem depois: na sessao encerrada e no replay (D160).
+  const canAnswer = session ? canTeamAnswerOn(session) : false;
   const scriptClockMs = session ? consoleScriptClockMs(session, tick, skew) : Number.NaN;
   // Na Live ao vivo no ar, o tick ainda solta o item ate 5 min atrasado: so depois disso, "Minuto já passou".
   const scriptLateMs = session?.kind === "live" && session.status === "live" ? LIVE_SCRIPT_LATE_MAX_MS : 0;
@@ -1499,7 +1507,8 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
                 perguntas: (
                   <ConsoleQuestions
                     busyKey={busyKey}
-                    canAct={canAct}
+                    canAct={canAnswer}
+                    liveAnswer={canAct}
                     currentUserAvatarUrl={data.viewer?.avatarUrl ?? null}
                     currentUserName={data.viewer?.name ?? null}
                     marks={attendance && attendance.sessionId === session.id ? attendance.questionMarks : null}
@@ -1516,8 +1525,8 @@ export function SessionConsole({ currentUserId, data, initialPoll = CONSOLE_POLL
                       run(`question:${questionId}`, () => replyToQuestion({ author, body, questionId }), () => adminToast.success(WEBINAR_ADMIN_COPY.console.questions.replied))
                     }
                     onScreenComment={canAct && session.kind !== "replay" ? (questionId: string | null) => void screenCommentAction("question", questionId) : null}
-                    onLike={canAct ? (like: ConsoleLikeInput) => void run(`question:${like.questionId}`, () => likeQuestionItem(like)) : null}
-                    onSeen={canAct ? (questionId: string) => void run(`question:${questionId}`, () => markQuestionSeen({ questionId }), () => adminToast.success(WEBINAR_ADMIN_COPY.console.questions.markedSeen)) : null}
+                    onLike={canAnswer ? (like: ConsoleLikeInput) => void run(`question:${like.questionId}`, () => likeQuestionItem(like)) : null}
+                    onSeen={canAnswer ? (questionId: string) => void run(`question:${questionId}`, () => markQuestionSeen({ questionId }), () => adminToast.success(WEBINAR_ADMIN_COPY.console.questions.markedSeen)) : null}
                     onStatus={(questionId: string, status: QuestionStatus) => void run(`question:${questionId}`, () => setQuestionStatus({ questionId, status }))}
                     questions={snapshot.questions}
                     screenCommentQuestionId={screenComment?.source === "question" ? screenComment.sourceId : null}

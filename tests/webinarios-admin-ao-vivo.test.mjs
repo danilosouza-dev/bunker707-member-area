@@ -169,7 +169,11 @@ test("caminhos para o console: Abrir a sala e Abrir o console levam a /[id]/sala
   ]);
   assert.deepEqual(header("in_progress", "simulated"), [["open_console", "Abrir o console", CONSOLE, null, false]], "na Live gravada o Encerrar fica no menu, com confirmacao");
   // Publicar replay deixou o "em breve" (13/11/2026): e uma acao com confirmacao, entao mora no menu "…", nao no topo.
-  assert.deepEqual(header("ended", "live"), [["view_report", "Ver relatório", `/admin/comunicacao/webinarios/${ID}/relatorio`, null, false]]);
+  // 12/12/2026 (D160): Responder perguntas abre o console do replay, ja nas Perguntas.
+  assert.deepEqual(header("ended", "live"), [
+    ["view_report", "Ver relatório", `/admin/comunicacao/webinarios/${ID}/relatorio`, null, false],
+    ["replay_questions", "Responder perguntas", `/admin/comunicacao/webinarios/${ID}/sala?sessao=replay&aba=perguntas`, null, false]
+  ]);
   assert.equal(vm.webinarActionHref("publish_replay", ID, "live"), null, "Publicar replay roda aqui, nao navega");
   assert.equal(vm.webinarActionNeedsConfirm("publish_replay", "live"), true);
   assert.deepEqual(header("draft", "live"), [], "Salvar e Publicar ficam na Revisao");
