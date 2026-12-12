@@ -170,6 +170,24 @@ export function describeLessonPlace(tree: ContentTree, lessonId: string) {
     : null;
 }
 
+/** O que a previa de arrastar mostra no lugar da linha inteira: o nome e uma linha de apoio. */
+export type DragPreviewText = { detail: string; title: string };
+
+/** Previa do modulo arrastado: "Módulo 1 · Nome" e quantas aulas vao junto. */
+export function moduleDragPreviewText(module: Pick<TreeModule, "lessons" | "position" | "title">): DragPreviewText {
+  const count = module.lessons.length;
+
+  return {
+    detail: count === 0 ? "Sem aulas" : `${count} ${count === 1 ? "aula" : "aulas"}`,
+    title: `Módulo ${module.position} · ${module.title}`
+  };
+}
+
+/** Previa da aula arrastada: o nome e o numero dela no modulo. */
+export function lessonDragPreviewText(lesson: Pick<TreeLesson, "position" | "title">): DragPreviewText {
+  return { detail: `Aula ${lesson.position}`, title: lesson.title };
+}
+
 /* ------------------------------------------------------------------------------------------------
  * Mover
  * ---------------------------------------------------------------------------------------------- */

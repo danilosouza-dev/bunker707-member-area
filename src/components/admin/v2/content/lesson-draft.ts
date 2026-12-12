@@ -13,13 +13,18 @@ export type LessonDraft = {
   durationLabel: string;
   release: ReleasePhrase;
   status: LessonStatus;
+  /**
+   * Miniatura propria da aula: o endereco https ja gravado, ou o WebP 16:9 recem-recortado (data URL).
+   * null = sem imagem propria: a aula usa a miniatura do video.
+   */
+  thumbnail: string | null;
   title: string;
   videoInput: string;
 };
 
 type EditableKey = Exclude<keyof LessonDraft, "allowEmbedCode">;
 
-const EDITABLE_KEYS: readonly EditableKey[] = ["title", "description", "durationLabel", "videoInput", "release", "status"];
+const EDITABLE_KEYS: readonly EditableKey[] = ["title", "description", "durationLabel", "videoInput", "thumbnail", "release", "status"];
 
 export function draftFromLesson(lesson: LessonEditorData["lesson"]): LessonDraft {
   return {
@@ -28,6 +33,7 @@ export function draftFromLesson(lesson: LessonEditorData["lesson"]): LessonDraft
     durationLabel: lesson.durationLabel ?? "",
     release: lesson.release,
     status: lesson.status,
+    thumbnail: lesson.thumbnailOwn ? lesson.thumbnailUrl : null,
     title: lesson.title,
     videoInput: lesson.videoInput ?? ""
   };
@@ -53,6 +59,10 @@ function sameValue(key: EditableKey, left: LessonDraft, right: LessonDraft) {
 
   if (key === "status") {
     return left.status === right.status;
+  }
+
+  if (key === "thumbnail") {
+    return (left.thumbnail ?? "") === (right.thumbnail ?? "");
   }
 
   return left[key].trim() === right[key].trim();
@@ -112,6 +122,9 @@ export function buildLessonUpdate(input: {
         break;
       case "release":
         update.release = draft.release;
+        break;
+      case "thumbnail":
+        update.thumbnail = draft.thumbnail;
         break;
       case "status":
         update.status = draft.status;

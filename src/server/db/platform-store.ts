@@ -1318,7 +1318,7 @@ function getSavedLessonItems(
           description: lesson.description,
           duration: lesson.duration,
           id: lesson.id,
-          image: (canShowVideoThumbnail ? getVideoThumbnailUrl(lesson.video) : "") || lesson.image || courseModule.image,
+          image: getOwnLessonImage(lesson) || (canShowVideoThumbnail ? getVideoThumbnailUrl(lesson.video) : "") || lesson.image || courseModule.image,
           isSaved: true,
           moduleId: courseModule.id,
           moduleTitle: courseModule.title,
@@ -1584,7 +1584,7 @@ function applyMemberReleaseToModules(
       const { video, ...lessonWithoutVideo } = lessonWithState;
       const thumbnail = isReleased ? getVideoThumbnailUrl(video) : "";
 
-      return { ...lessonWithoutVideo, image: thumbnail || lesson.image };
+      return { ...lessonWithoutVideo, image: getOwnLessonImage(lesson) || thumbnail || lesson.image };
     })
   }));
 }
@@ -2236,12 +2236,23 @@ function getVideoThumbnailUrl(video?: LessonVideoConfig) {
   return videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg` : "";
 }
 
+/**
+ * A imagem propria da aula: a que o produtor enviou no painel da aula (ou a copia que guardamos da
+ * miniatura da Bunny). Vem antes da miniatura do YouTube; um endereco do YouTube ou do Vimeo gravado na
+ * aula nao conta (ele revela o video e segue a regra da miniatura do video).
+ */
+function getOwnLessonImage(lesson: { image?: string | null }) {
+  const image = lesson.image?.trim() ?? "";
+
+  return image && !/^https?:\/\/(?:[a-z0-9-]+\.)*(?:ytimg\.com|vimeocdn\.com)\//i.test(image) ? image : "";
+}
+
 function getLessonResumeImage(
   watchState: LessonWatchState,
   lesson: CourseModule["lessons"][number],
   courseModule: CourseModule
 ) {
-  return watchState.resumeFrameUrl || getVideoThumbnailUrl(lesson.video) || lesson.image || courseModule.image;
+  return watchState.resumeFrameUrl || getOwnLessonImage(lesson) || getVideoThumbnailUrl(lesson.video) || lesson.image || courseModule.image;
 }
 
 function applyLessonProgress(database: PlatformDatabase, contentId: string, modules: CourseModule[], userId?: string) {
@@ -2470,7 +2481,7 @@ function toMemberLibraryModules(
         // Aula bloqueada nunca leva a thumbnail do video (o endereco revelaria o video antes da liberacao).
         const image = lessonRelease.isReleaseLocked
           ? lesson.image ?? ""
-          : getVideoThumbnailUrl(lesson.video) || lesson.image || "";
+          : getOwnLessonImage(lesson) || getVideoThumbnailUrl(lesson.video) || lesson.image || "";
 
         return {
           completed: Boolean(lesson.completed),

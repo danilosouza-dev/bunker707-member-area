@@ -34,6 +34,7 @@ import {
   heroVideoUrlOf,
   instructorNameOf,
   lessonPositionLabel,
+  lessonHasOwnThumbnail,
   lessonThumbnailOf,
   mapFormationCourse,
   mapProductListRow,
@@ -312,6 +313,7 @@ export const getLessonEditorData: GetLessonEditorData = async (productId, lesson
     lesson: {
       ...lessonNode,
       description: lessonRow.description ?? "",
+      thumbnailOwn: lessonHasOwnThumbnail(lessonRow.image),
       thumbnailUrl: lessonThumbnailOf(lessonRow.image, config),
       videoConfig: config,
       videoInput: videoInputOf(config)

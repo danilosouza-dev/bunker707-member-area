@@ -28,6 +28,8 @@ type ImageFieldProps = {
   optional?: boolean;
   /** Salvando no servidor (aba Detalhes). */
   pending?: boolean;
+  /** false esconde "Remover": a imagem mostrada nao e do campo (a miniatura que a aula herda do video). */
+  removable?: boolean;
   slot: ImageSlot;
   value: string | null;
 };
@@ -66,6 +68,7 @@ export function ImageField({
   optional = false,
   pending = false,
   readOnly = false,
+  removable = true,
   slot,
   value
 }: ImageFieldProps) {
@@ -281,18 +284,20 @@ export function ImageField({
         <ImagePlus aria-hidden="true" className="size-4" />
         Trocar imagem
       </Button>
-      <Button
-        className="h-8! px-2.5 text-[13px] text-[var(--text-secondary)]"
-        disabled={working}
-        onClick={() => {
-          setNotice(null);
-          onChange(null);
-        }}
-        type="button"
-        variant="ghost"
-      >
-        Remover
-      </Button>
+      {removable ? (
+        <Button
+          className="h-8! px-2.5 text-[13px] text-[var(--text-secondary)]"
+          disabled={working}
+          onClick={() => {
+            setNotice(null);
+            onChange(null);
+          }}
+          type="button"
+          variant="ghost"
+        >
+          Remover
+        </Button>
+      ) : null}
     </div>
   ) : null;
 

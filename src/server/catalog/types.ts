@@ -214,6 +214,8 @@ export type ProductContent = {
 export type LessonEditorData = {
   lesson: LessonNode & {
     description: string;
+    /** A miniatura e uma imagem do produtor (enviada ou por link), e nao a que veio do video. */
+    thumbnailOwn: boolean;
     thumbnailUrl: string | null;
     videoConfig: LessonVideoConfig | null;
     /** Texto para preencher "Cole o link do vídeo" (url ou src do embed). */

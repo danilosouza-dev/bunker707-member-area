@@ -11,6 +11,7 @@ import { normalizeLessonVideoConfig } from "@/lib/video-embed";
 import { actionClassOfLessonsStatus } from "@/server/actions/action-classes";
 import { runAdminAction } from "@/server/actions/run-action";
 import { invalidateCatalog } from "@/server/catalog/cache";
+import { persistImageAsset } from "@/server/db/media-assets";
 import { CatalogFieldError, CatalogNotFoundError, CatalogRuleError } from "./errors";
 import {
   LESSON_COLUMNS,
@@ -84,7 +85,9 @@ import type {
   VideoPreview,
   VideoPreviewInput
 } from "./types";
-import { EMPTY_VIDEO_METADATA, fetchVideoMetadata, fetchVideoMetadataBatch } from "./video-meta";
+import { fetchLessonVideoMetadata, fetchLessonVideoMetadataBatch, providerThumbnailFor } from "./lesson-thumbnail";
+import { EMPTY_VIDEO_METADATA } from "./video-meta";
+import { checkProductImage, decodeWebpDataUrl } from "./webp";
 
 /** Alvo do escopo por curso (Professor) ao excluir ou restaurar modulos ou aulas. */
 function structureTarget(kind: "lesson" | "module", ids: readonly string[]) {
@@ -240,9 +243,15 @@ export async function createLessons(input: CreateLessonsInput): Promise<ActionRe
     const activeCount = existing.filter((lesson) => lesson.status !== "deleted").length;
     assertModuleCapacity(activeCount, plan.lessons.length);
 
-    // Sugestao do provedor so quando falta titulo (YouTube) ou para trazer a duracao (Vimeo).
-    const metadata = await fetchVideoMetadataBatch(
-      plan.lessons.map((lesson) => (lesson.video && (lesson.needsTitle || lesson.video.provider === "vimeo") ? lesson.video : null))
+    // Sugestao do provedor so quando falta titulo (YouTube) ou para trazer a duracao e a miniatura
+    // (Vimeo e Bunny).
+    const metadata = await fetchLessonVideoMetadataBatch(
+      plan.lessons.map((lesson) =>
+        lesson.video && (lesson.needsTitle || lesson.video.provider === "vimeo" || lesson.video.provider === "bunny") ? lesson.video : null
+      )
+    );
+    const images = await mapInBatches(plan.lessons, 6, (lesson, index) =>
+      providerThumbnailFor(lesson.video, metadata[index] ?? EMPTY_VIDEO_METADATA)
     );
     const status: LessonStatus = initialLessonStatus(situationFromPublicationStatus(product.publication_status));
     const baseSortOrder = existing.length ? Math.max(...existing.map((lesson) => lesson.sort_order)) + 1 : 0;
@@ -256,7 +265,7 @@ export async function createLessons(input: CreateLessonsInput): Promise<ActionRe
         description: "",
         duration: suggestion.durationLabel ?? "",
         id: makeCatalogId("lesson", title, now + index),
-        image: lessonThumbnailOf(suggestion.thumbnailUrl, lesson.video),
+        image: images[index] ?? null,
         module_id: target.id,
         release_rule: null,
         sort_order: baseSortOrder + index,
@@ -280,6 +289,34 @@ export async function createLessons(input: CreateLessonsInput): Promise<ActionRe
       skipped: plan.skipped
     };
   }, { target: (data) => ({ moduleIds: [data.moduleId] }) });
+}
+
+/** Roda `task` para cada item com no maximo `size` ao mesmo tempo, na ordem (miniaturas ao colar varias aulas). */
+async function mapInBatches<T, R>(items: readonly T[], size: number, task: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+
+  for (let start = 0; start < items.length; start += size) {
+    results.push(...(await Promise.all(items.slice(start, start + size).map((item, offset) => task(item, start + offset)))));
+  }
+
+  return results;
+}
+
+/** Confere o WebP 16:9 recortado no painel da aula e devolve o endereco dele no Storage. */
+async function persistLessonThumbnail(lessonId: string, dataUrl: string) {
+  const check = checkProductImage("lesson", decodeWebpDataUrl(dataUrl));
+
+  if (!check.ok) {
+    throw new CatalogFieldError("thumbnail", check.message);
+  }
+
+  const image = (await persistImageAsset(dataUrl, `content/lessons/${lessonId}`)).trim();
+
+  if (!/^https:\/\//i.test(image)) {
+    throw new Error("Miniatura da aula nao foi enviada ao armazenamento.");
+  }
+
+  return image;
 }
 
 /** [catalog.content] Painel da aula. */
@@ -322,15 +359,21 @@ export async function updateLesson(input: UpdateLessonInput): Promise<ActionResu
       }
 
       patch.video_config = config;
+    }
 
-      // Miniatura que veio do provedor acompanha a troca de video; imagem propria (do admin antigo) fica.
+    if (typeof data.thumbnail === "string") {
+      // Miniatura propria: o WebP recortado no painel vai para o Storage; um link https fica onde esta.
+      patch.image = data.thumbnail.startsWith("data:") ? await persistLessonThumbnail(data.id, data.thumbnail) : data.thumbnail;
+    } else if (data.thumbnail === null || data.videoInput !== undefined) {
       const current = await fetchLessonRow(data.id, db);
-      const videoChanged = Boolean(current)
-        && JSON.stringify(normalizeLessonVideoConfig(current?.video_config)) !== JSON.stringify(config);
+      const savedConfig = normalizeLessonVideoConfig(current?.video_config);
+      const config = data.videoInput !== undefined ? (patch.video_config as LessonVideoConfig | null) : savedConfig;
+      const videoChanged = JSON.stringify(savedConfig) !== JSON.stringify(config);
 
-      if (current && videoChanged && shouldRefreshLessonThumbnail(current.image)) {
-        patch.image = lessonThumbnailOf(null, config)
-          ?? (config?.provider === "vimeo" ? (await fetchVideoMetadata(config)).thumbnailUrl : null);
+      // "Usar a miniatura do vídeo" (null) busca de novo no provedor. Na troca de video, a miniatura que
+      // veio do provedor acompanha; a imagem que o produtor enviou fica.
+      if (current && (data.thumbnail === null || (videoChanged && shouldRefreshLessonThumbnail(current.image)))) {
+        patch.image = await providerThumbnailFor(config);
       }
     }
 
@@ -483,7 +526,7 @@ export async function reorderContent(input: ReorderContentInput): Promise<Action
  * Vídeo
  * ---------------------------------------------------------------------------------------------- */
 
-/** [catalog.content] Titulo, miniatura e duracao sugeridos pelo provedor (oEmbed), com o chip do provedor. */
+/** [catalog.content] Titulo, miniatura e duracao sugeridos pelo provedor (oEmbed ou a API da Bunny), com o chip do provedor. */
 export async function previewVideo(input: VideoPreviewInput): Promise<ActionResult<VideoPreview>> {
   return runAdminAction("catalog.content", "leitura", videoPreviewSchema, input, async ({ input: data }) => {
     const detection = detectLessonVideo(data.videoInput, { allowEmbedCode: data.allowEmbedCode });
@@ -493,7 +536,7 @@ export async function previewVideo(input: VideoPreviewInput): Promise<ActionResu
     }
 
     const config = normalizeLessonVideoConfig(detection.config);
-    const metadata = config ? await fetchVideoMetadata(config) : EMPTY_VIDEO_METADATA;
+    const metadata = config ? await fetchLessonVideoMetadata(config) : EMPTY_VIDEO_METADATA;
 
     return {
       detection,
