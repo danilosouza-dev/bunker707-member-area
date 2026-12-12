@@ -184,7 +184,7 @@ test("o console liga o botao a acao pelo run (a mesma chave ocupada das outras a
   const tela = readFileSync(new URL("../src/components/admin/v2/communication/webinars/session-console/session-console.tsx", import.meta.url), "utf8");
   assert.match(
     tela,
-    /onSeen=\{canAct \? \(questionId: string\) => void run\(`question:\$\{questionId\}`, \(\) => markQuestionSeen\(\{ questionId \}\), \(\) => adminToast\.success\(WEBINAR_ADMIN_COPY\.console\.questions\.markedSeen\)\) : null\}/
+    /onSeen=\{canAnswer \? \(questionId: string\) => void run\(`question:\$\{questionId\}`, \(\) => markQuestionSeen\(\{ questionId \}\), \(\) => adminToast\.success\(WEBINAR_ADMIN_COPY\.console\.questions\.markedSeen\)\) : null\}/
   );
   // O clique do botao manda o id da pergunta dele.
   const lista = readFileSync(new URL("../src/components/admin/v2/communication/webinars/session-console/console-questions.tsx", import.meta.url), "utf8");

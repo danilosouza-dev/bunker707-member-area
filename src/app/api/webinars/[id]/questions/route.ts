@@ -3,7 +3,8 @@ import { questionAssistantTrigger } from "@/server/webinars/assistant-model";
 import { studentQuestionMarks } from "@/server/webinars/assistant-queries";
 import { questionBodySchema, questionsQuerySchema } from "@/server/webinars/chat-schemas";
 import { listStudentQuestions, webinarsDb } from "@/server/webinars/room-queries";
-import { badRequest, guardRoomRequest, loadRoomContextFor, offsetMsFieldSchema, ok, parseRoomBody, recordAfterReply, roomErrorResponse, type RouteContext } from "@/server/webinars/room-route";
+import { queueReplayQuestionNotice } from "@/server/webinars/replay-question-notice";
+import { afterReply, badRequest, guardRoomRequest, loadRoomContextFor, offsetMsFieldSchema, ok, parseRoomBody, recordAfterReply, roomErrorResponse, type RouteContext } from "@/server/webinars/room-route";
 import { askStudentQuestion } from "@/server/webinars/room-writes";
 import { webinarAssistantEnabled } from "@/server/webinars/v4-env";
 import { WEBINARS_FEATURE } from "@/server/licensing/features";
@@ -19,7 +20,8 @@ import { licenseRouteRefusal } from "@/server/licensing/guards";
 // por minuto; fora do acesso ou sessao de outro webinario: 404. Fase 4c (docs/30 §1.6, §6.6 e D24): a pergunta da aba
 // chama o Assistente (agendado para depois desta resposta, assistant.ts; 201 com `assistant: "scheduled"`), e o GET
 // leva em cada pergunta de quem e a resposta (`answerSource`: "ai" mostra o selo Assistente) e, nas do proprio aluno,
-// se ele ja pediu a equipe (`handoffRequested`).
+// se ele ja pediu a equipe (`handoffRequested`). 12/12/2026 (D160): a pergunta feita no Replay avisa quem apresenta a
+// live por e-mail (replay-question-notice.ts, no maximo um por hora por replay), depois da resposta ao aluno.
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -74,6 +76,12 @@ export async function POST(request: Request, context: RouteContext) {
     const room = await loadRoomContextFor(guarded.userId, guarded.webinarId, body.data.sessionId.toLowerCase());
     const result = await askStudentQuestion({ body: body.data, context: room, db: webinarsDb(), offsetMs: body.data.offsetMs, userId: guarded.userId });
     await recordAfterReply(result.events);
+    // No replay ninguem esta na mesa: quem apresenta a live fica sabendo por e-mail, depois desta resposta (D160).
+    if (room.session.kind === "replay") {
+      await afterReply(async () => {
+        await queueReplayQuestionNotice(webinarsDb(), { askedBy: result.question.displayName, body: result.question.body, now: new Date(), questionId: result.question.id, session: room.session });
+      });
+    }
     const scheduled = await scheduleAssistant(
       questionAssistantTrigger({
         body: result.question.body,

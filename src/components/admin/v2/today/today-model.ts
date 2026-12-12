@@ -17,6 +17,7 @@ import type { AdminPeriodPreset, ResolvedAdminPeriod } from "../period";
 import type { AdminAction } from "@/server/auth/roles";
 import type { ProductAccent } from "@/server/catalog/model";
 import { NO_DISABLED_FEATURES, WEBINARS_FEATURE, featureVisible, type FeatureKey } from "../../../../server/licensing/features";
+import { webinarReplayQuestionsHref, webinarsHref } from "../../../../server/webinars/editor-model";
 import { newStudentHref, studentListHref } from "../students/hrefs";
 import type { TodayDemoData } from "./today-demo";
 
@@ -47,7 +48,7 @@ export function getFirstName(name: string) {
  * ---------------------------------------------------------------------------------------------- */
 
 export type AttentionTone = "critical" | "warning" | "neutral";
-export type TodayAttentionId = "perguntas" | "acessos-expirando" | "produtos-sem-aula";
+export type TodayAttentionId = "perguntas" | "perguntas-replay" | "acessos-expirando" | "produtos-sem-aula";
 
 export type TodayAttentionCard = {
   action: { href: string; label: string };
@@ -73,7 +74,15 @@ export type TodayAttentionInput = {
   productId: string | null;
   /** Produtos publicados sem nenhuma aula publicada; null = nao calculavel agora. */
   productsWithoutLessons: readonly TodayProductRef[] | null;
+  /**
+   * Perguntas de alunos abertas nos replays das lives (docs/30 D160), com o webinario quando sao todas do mesmo;
+   * ausente ou null = nao calculavel agora (ou um produto escolhido na barra: o replay nao e de um produto).
+   */
+  replayQuestions?: { count: number; webinarId: string | null } | null;
 };
+
+/** A lista dos webinarios encerrados: de onde a equipe abre o console de cada replay com perguntas. */
+const ENDED_WEBINARS_HREF = webinarsHref({ situation: "ended" });
 
 /** No maximo quatro cartoes, todos na mesma linha a partir de 1180 px (prototipo). */
 export const MAX_ATTENTION_CARDS = 4;
@@ -88,7 +97,7 @@ function withProduct(path: string, productId: string | null) {
 
 /**
  * Cartoes de atencao a partir dos numeros do banco, do mais urgente para o menos urgente:
- * perguntas atrasadas (vermelho), acessos terminando (ambar), catalogo (neutro).
+ * perguntas atrasadas (vermelho), perguntas nos replays e acessos terminando (ambar), catalogo (neutro).
  */
 export function buildAttentionCards(input: TodayAttentionInput): TodayAttentionCard[] {
   const cards: TodayAttentionCard[] = [];
@@ -106,6 +115,23 @@ export function buildAttentionCards(input: TodayAttentionInput): TodayAttentionC
           ? `pergunta de aluno sem resposta há mais de 24${NB}h`
           : `perguntas de alunos sem resposta há mais de 24${NB}h`,
       tone: "critical"
+    });
+  }
+
+  const replay = positiveCount(input.replayQuestions?.count);
+
+  if (replay > 0) {
+    const webinarId = input.replayQuestions?.webinarId ?? null;
+
+    cards.push({
+      // Todas do mesmo replay: direto no console dele, ja nas Perguntas; senao, a lista dos encerrados.
+      action: { href: webinarId ? webinarReplayQuestionsHref(webinarId) : ENDED_WEBINARS_HREF, label: "Responder" },
+      count: replay,
+      id: "perguntas-replay",
+      priorityLabel: "Replays das lives",
+      shortText: replay === 1 ? "pergunta sem resposta em replay" : "perguntas sem resposta em replays",
+      text: replay === 1 ? "pergunta de aluno sem resposta no replay de uma live" : "perguntas de alunos sem resposta nos replays das lives",
+      tone: "warning"
     });
   }
 

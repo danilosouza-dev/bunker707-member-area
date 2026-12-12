@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, CalendarX, ChartColumn, CircleStop, Copy, DoorOpen, ExternalLink, MonitorPlay, Pencil, Send, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarX, ChartColumn, CircleStop, Copy, DoorOpen, ExternalLink, MessageCircleQuestion, MonitorPlay, Pencil, Send, Trash2, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -71,6 +71,7 @@ const ACTION_ICONS: Partial<Record<WebinarAction, LucideIcon>> = {
   open_room: DoorOpen,
   publish: Send,
   publish_replay: ExternalLink,
+  replay_questions: MessageCircleQuestion,
   unarchive: ArchiveRestore,
   view_report: ChartColumn
 };
