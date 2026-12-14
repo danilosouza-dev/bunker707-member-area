@@ -85,6 +85,25 @@ test("pagina do curso comprado: modulos com as aulas publicadas e sem video; cur
   assert.equal(bloqueado.item.purchaseUrl, "https://exemplo.test/comprar/bloqueado");
 });
 
+test("contagem de aulas: o cartao do curso e o modulo contam as aulas publicadas, e nao o texto gravado no banco", async () => {
+  // Na escola de teste os tres cursos estao gravados com "0 aulas" (como o admin grava ao criar o produto)
+  // e o modulo do curso de liberacao com "3 aulas" (o admin conta o rascunho).
+  const { homeRows } = await getHomePageData(undefined, aluna);
+  const rotulos = Object.fromEntries(homeRows.flatMap((row) => row.items).map((item) => [item.id, item.lessons]));
+
+  assert.equal(rotulos[curso.id], "3 aulas", "2 aulas no modulo 1 + 1 no modulo 2");
+  assert.equal(rotulos[cursoLiberacao.id], "2 aulas", "a aula em rascunho nao conta para o aluno");
+  assert.equal(rotulos[cursoBloqueado.id], "1 aula");
+
+  const comprado = await getContentPageData(curso.id, aluna);
+  assert.equal(comprado.item.lessons, "3 aulas");
+  assert.deepEqual(comprado.courseModules.map((courseModule) => courseModule.meta), ["2 aulas", "1 aula"]);
+  assert.deepEqual(comprado.courseModules.map((courseModule) => courseModule.eyebrow), ["Módulo 01", "Módulo 02"]);
+
+  const liberacao = await getContentPageData(cursoLiberacao.id, aluna);
+  assert.deepEqual(liberacao.courseModules.map((courseModule) => courseModule.meta), ["2 aulas"], "o modulo tambem nao conta o rascunho");
+});
+
 test("pagina do curso de liberacao: aula futura chega marcada com a data; a aula em rascunho nao existe", async () => {
   const page = await getContentPageData(cursoLiberacao.id, aluna);
   const [modulo] = page.courseModules;

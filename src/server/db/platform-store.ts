@@ -9,6 +9,7 @@ import { after } from "next/server";
 import type { SessionUser } from "@/server/auth/session";
 import { catalogScope, hasCourseScope } from "@/server/auth/roles";
 import { CATALOG_TAG, MEMBER_CATALOG_CACHE_KEY, MEMBER_CATALOG_REVALIDATE_SECONDS } from "@/server/catalog/cache-policy";
+import { createLessonsLabelResolver, withDerivedModuleLabels } from "@/server/catalog/derived-labels";
 import { getAdminAccessForUser, getUserDisplayName } from "@/server/auth/session";
 import { getSupabaseAdminClient } from "@/server/db/supabase/client";
 import { persistImageAsset } from "@/server/db/media-assets";
@@ -939,14 +940,26 @@ async function readSupabaseDatabase({
     ])
   );
 
+  const itemOfRow = (row: ContentItemRow): ContentItem => {
+    const item = contentRowToItem(row);
+    const parentFormationId = contentPageSettingsMap[item.id]?.parentFormationId;
+
+    return parentFormationId ? { ...item, parentContentId: parentFormationId } : item;
+  };
+  // "N aulas" e "Módulo NN" contados aqui, pelo que este leitor recebeu, e nao pelo texto gravado no banco
+  // (lessons_label, meta e eyebrow so mudavam quando alguem regravava). O aluno recebe so o publicado.
+  const courseModules = withDerivedModuleLabels(
+    ((modulesResult.data ?? []) as CourseModuleRow[]).map((row) => moduleRowToModule(row, lessonRows))
+  );
+  const lessonsLabelOf = createLessonsLabelResolver(courseModules, contentRows.map(itemOfRow));
+
   const itemsByBucket = (bucket: ContentBucket) => contentRows
     .filter((row) => row.bucket === bucket)
     .sort((left, right) => left.sort_order - right.sort_order)
     .map((row) => {
-      const item = contentRowToItem(row);
-      const parentFormationId = contentPageSettingsMap[item.id]?.parentFormationId;
+      const item = itemOfRow(row);
 
-      return parentFormationId ? { ...item, parentContentId: parentFormationId } : item;
+      return { ...item, lessons: lessonsLabelOf(item) };
     });
 
   return {
@@ -975,7 +988,7 @@ async function readSupabaseDatabase({
       : [],
     contentPageSettings: contentPageSettingsMap,
     continueWatching: itemsByBucket("continue_watching"),
-    courseModules: ((modulesResult.data ?? []) as CourseModuleRow[]).map((row) => moduleRowToModule(row, lessonRows)),
+    courseModules,
     courses: itemsByBucket("courses"),
     entitlements: (settingsMap.get("entitlements") as PlatformDatabase["entitlements"] | undefined) ?? [],
     formationInternalCourses: itemsByBucket("formation_internal_courses"),
