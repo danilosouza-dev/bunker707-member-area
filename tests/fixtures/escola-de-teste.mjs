@@ -68,6 +68,10 @@ export const INICIO_DO_ACESSO = "2026-01-01T12:00:00.000Z";
 
 const VIDEO_DE_TESTE = { provider: "youtube", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" };
 
+// O admin grava "0 aulas" quando o produto nasce e nao regrava ao criar aula. A area do aluno conta as
+// aulas publicadas na hora (src/server/catalog/derived-labels.ts), entao este texto nunca pode aparecer.
+const ROTULO_GRAVADO_NA_CRIACAO = "0 aulas";
+
 function contentItemRows() {
   const { curso, cursoBloqueado, cursoLiberacao } = ESCOLA_DE_TESTE;
 
@@ -83,7 +87,7 @@ function contentItemRows() {
       image: "/hero/bunker-707-red-front-hero.png",
       is_locked: false,
       kind: "Curso",
-      lessons_label: "2 aulas",
+      lessons_label: ROTULO_GRAVADO_NA_CRIACAO,
       listing: "listed",
       progress: 0,
       publication_status: "published",
@@ -104,7 +108,7 @@ function contentItemRows() {
       image: "/hero/bunker-ai-hero.png",
       is_locked: false,
       kind: "Curso",
-      lessons_label: "3 aulas",
+      lessons_label: ROTULO_GRAVADO_NA_CRIACAO,
       listing: "listed",
       progress: 0,
       publication_status: "published",
@@ -125,7 +129,7 @@ function contentItemRows() {
       image: "/hero/bunker-707-neon-hero.png",
       is_locked: false,
       kind: "Curso",
-      lessons_label: "1 aula",
+      lessons_label: ROTULO_GRAVADO_NA_CRIACAO,
       listing: "listed",
       progress: 0,
       publication_status: "published",
@@ -147,7 +151,8 @@ function moduleRows() {
       eyebrow: "Módulo 1",
       id: cursoLiberacao.modulos.modulo1,
       image: "/hero/bunker-707-red-front-hero.png",
-      meta: "2 aulas",
+      // Como o admin grava: conta tambem a aula em rascunho. O aluno ve a conta das publicadas (2).
+      meta: "3 aulas",
       owner_id: cursoLiberacao.id,
       owner_kind: "Curso",
       progress: 0,

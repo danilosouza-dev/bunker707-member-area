@@ -1185,6 +1185,7 @@ Migracoes `202610110010_catalog_v2_listing_and_soft_delete.sql` e `202610110011_
 - a area do aluno so le `status = 'published'`; o admin le tudo menos `deleted`;
 - aula nova nasce `published` dentro de produto em Rascunho e `draft` dentro de produto ja Publicado ou Arquivado;
 - `course_modules.meta` ("N aulas") conta so aulas nao excluidas e e atualizado ao criar, excluir, restaurar e mover;
+- desde 14/12/2026, nenhuma tela le contagem gravada: `content_items.lessons_label` (nasce "0 aulas" e so a importacao do YouTube regravava), `course_modules.meta` (conta o rascunho) e o numero de `course_modules.eyebrow` ("Módulo 03", que nao acompanhava reordenar nem excluir) sao calculados na leitura por `src/server/catalog/derived-labels.ts`, chamado em `readSupabaseDatabase` (`platform-store.ts`). O produto soma as aulas dos modulos dele; a Formacao soma tambem as dos cursos incluidos; o modulo conta as aulas dele e ganha o numero pela posicao no produto. O aluno recebe so o publicado, entao rascunho nao entra na conta. `eyebrow` com texto que nao seja "Módulo N" fica como foi gravado. As tres colunas continuam sendo gravadas, mas ja nao decidem o que aparece;
 - indices `lessons (module_id, status, sort_order)` e `course_modules (owner_id, status, sort_order)`.
 
 ### Formacao
