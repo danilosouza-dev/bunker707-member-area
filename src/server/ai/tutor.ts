@@ -516,6 +516,12 @@ export async function submitTutorQuestion({
     p_question: question,
     p_user_id: userId
   });
+  // A contagem que vale e a do banco: a funcao conta e grava na mesma transacao, sob a trava por aluno
+  // que o Tutor divide com a IA Diretor. A conferencia de enforceTutorLimits so poupa o caminho comum;
+  // pedidos em paralelo passam por ela e param aqui.
+  if (startResult.error?.message.includes("Limite diario de IA atingido")) {
+    throw new TutorError("Voce atingiu o limite de perguntas das ultimas 24 horas.", 429);
+  }
   throwDatabaseError(startResult.error, "Nao foi possivel iniciar a resposta do Tutor IA");
   const started = parseStartTutorQuestionResult(startResult.data);
 

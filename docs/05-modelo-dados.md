@@ -415,7 +415,7 @@ Regras:
 - enabled;
 - priority do provedor;
 - status;
-- daily_question_limit por aluno nas ultimas 24 horas;
+- daily_question_limit por aluno nas ultimas 24 horas, somando Tutor IA e IA Diretor; conferido no banco por `start_tutor_question_atomic` (que le esta coluna) e `start_platform_guide_question_atomic`, sob a mesma trava por aluno, na transacao que grava a pergunta (migracao `202612200001`);
 - monthly_question_limit da plataforma;
 - max_output_tokens;
 - context_max_characters;

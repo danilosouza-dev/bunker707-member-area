@@ -334,7 +334,7 @@ Cadastro da aula
 
 Pergunta do aluno
   -> sessao + ownership da conversa + entitlement da aula
-  -> limites de perguntas por aluno e da plataforma
+  -> limites de perguntas por aluno e da plataforma (o diario por aluno e decidido no banco, na transacao que grava a pergunta)
   -> selecao da transcricao/chunks permitidos e cues identificadas por fontes opacas
   -> Bunker AI LB seleciona uma conexao elegivel de Gemini, OpenAI ou Anthropic
   -> adapter REST usa API protegida ou conta especifica no gateway
